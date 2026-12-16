@@ -1,0 +1,24 @@
+config_version=5
+[application]
+config/name="Jellyfin VR"
+config/version="0.1.0"
+run/main_scene="res://main.tscn"
+config/icon="res://mark.svg"
+config/features=PackedStringArray("4.6","Mobile")
+[display]
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="canvas_items"
+[rendering]
+textures/vram_compression/import_etc2_astc=true
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+environment/defaults/default_clear_color=Color(0.009,0.011,0.025,1)
+[xr]
+openxr/enabled=true
+openxr/default_action_map="res://openxr_action_map.tres"
+openxr/startup_alert=false
+shaders/enabled=true
+

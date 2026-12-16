@@ -1,0 +1,386 @@
+extends "res://widgets.gd"
+
+var auto_next=false
+var queue=[]
+var player
+var playing={}
+var controls
+var timeline
+var timestamp
+var pause_button
+var last_report=0.0
+var idle=0.0
+var session_id=""
+var source_id=""
+var live_id=""
+var started=false
+var transcode=false
+var resume_ms=0
+var stereo=0
+var archive
+var pages=[]
+var page_number=0
+var reader
+var page_counter
+var slideshow=false
+var slide_timer=0.0
+
+func back(): pass
+func go(_dest,_root=false,_replace=false): pass
+
+func play_item(item,ticks,convert=false):
+	playing=item
+	transcode=convert
+	session_id=Crypto.new().generate_random_bytes(16).hex_encode()
+	source_id=item.Id
+	var audio=item.get("MediaType")=="Audio"
+	stereo=0
+	var live=item.Type=="TvChannel"
+	var g=generation
+	box(page,0,0,1600,900,Color.BLACK)
+	var status=label(page,"Opening stream…",300,400,1000,72,29,Color.WHITE)
+	status.horizontal_alignment=1
+	if audio:
+		api.art(pic(page,0,0,1600,900),item,1280)
+		box(page,0,0,1600,900,Color(0,0,0,0.81))
+		api.art(pic(page,580,102,440,440,true),item,720)
+		label(page,item.Name,100,560,1400,68,40,Color.WHITE,true).horizontal_alignment=1
+		label(page,", ".join(item.get("Artists",[])),100,628,1400,52,25,Color.LIGHT_GRAY).horizontal_alignment=1
+	auto_next=audio or item.Type=="Episode"
+	player=put(page,VLCMediaPlayer.new(),0,0,1600,900)
+	player.set_autoplay(false)
+	player.set_stretch_mode(TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
+	player.playing.connect(on_playing.bind(g,status))
+	player.error.connect(on_error.bind(g))
+	player.stopped.connect(on_end.bind(g))
+	controls=put(page,Control.new(),0,0,1600,900)
+	box(controls,0,0,1600,90,Color(0,0,0,0.79))
+	button(controls,"‹ Back",32,15,130,59,back)
+	label(controls,item.Name,191,15,650,59,27,Color.WHITE,true)
+	var auto_btn=button(controls,"Auto-next on" if auto_next else "Auto-next off",851,15,222,59,toggle_auto)
+	auto_btn.name="Auto"
+	if vr and !audio:
+		var mode=button(controls,"2D",1090,15,215,59,cycle_stereo)
+		mode.name="Stereo"
+	button(controls,"Hide controls",1325,15,228,59,hide_controls)
+	box(controls,0,705,1600,195,Color(0,0,0,0.87))
+	timeline=put(controls,HSlider.new(),52,727,1220,42)
+	timeline.mouse_filter=MOUSE_FILTER_STOP
+	timeline.max_value=1000
+	timeline.add_theme_stylebox_override("grabber_area",style(accent,5))
+	timeline.value_changed.connect(seek)
+	timestamp=label(controls,"",1290,721,285,54,22,Color.WHITE)
+	pause_button=button(controls,"Pause",423,789,153,70,toggle_play,true)
+	button(controls,"Previous",45,789,163,70,advance.bind(-1))
+	button(controls,"−10 s",223,789,185,70,jump.bind(-10000))
+	button(controls,"+30 s",591,789,166,70,jump.bind(30000))
+	button(controls,"Next",772,789,128,70,advance.bind(1))
+	button(controls,"Audio",915,789,139,70,track.bind(0))
+	button(controls,"Subtitles",1069,789,175,70,track.bind(2))
+	button(controls,"Speed",1259,789,134,70,speed)
+	button(controls,"Volume",1408,789,149,70,volume)
+	idle=0
+	last_report=0
+	var sources=item.get("MediaSources",[])
+	if sources: source_id=sources[0].get("Id",item.Id)
+	var path=("/Audio/" if audio else "/Videos/")+item.Id+"/stream?static=true&mediaSourceId="+source_id
+	if convert or live:
+		var profile={"Name":"Jellyfin VR","MaxStreamingBitrate":6000000,"TranscodingProfiles":[{"Container":"ts","Type":"Video","VideoCodec":"h264","AudioCodec":"aac","Protocol":"hls","Context":"Streaming","MaxAudioChannels":"2","MinSegments":2,"BreakOnNonKeyFrames":true}]}
+		var info=await api.request("/Items/"+item.Id+"/PlaybackInfo?userId="+api.uid,HTTPClient.METHOD_POST,{"UserId":api.uid,"DeviceProfile":profile,"EnableDirectPlay":false,"EnableDirectStream":false,"EnableTranscoding":true,"AutoOpenLiveStream":true,"MaxStreamingBitrate":6000000})
+		if g!=generation:return
+		if !info or !info.get("MediaSources",[]) or !info.MediaSources[0].get("TranscodingUrl"):
+			on_error(g)
+			return
+		var src=info.MediaSources[0]
+		source_id=src.Id
+		live_id=src.get("LiveStreamId","")
+		session_id=info.get("PlaySessionId",session_id)
+		path=src.TranscodingUrl
+		if !path.begins_with("/"):
+			on_error(g)
+			return
+		transcode=true
+	var url=api.base+path if "api_key=" in path else api.stream(path)
+	var media=VLCMedia.load_from_mrl(url)
+	if !media:
+		on_error(g)
+		return
+	resume_ms=int(ticks/10000.0)
+	if !transcode:
+		for stream in item.get("MediaStreams",[]):
+			if stream.get("IsExternal",false) and stream.Type=="Subtitle" and stream.get("IsTextSubtitleStream",false):
+				var sub=api.stream("/Videos/%s/%s/Subtitles/%d/Stream.srt"%[item.Id,source_id,stream.Index])
+				media.add_subtitle(VLCSubtitle.load_from_mrl(sub),false)
+	player.set_media(media)
+	player.play()
+
+func toggle_auto():
+	auto_next=!auto_next
+	controls.get_node("Auto").text="Auto-next on" if auto_next else "Auto-next off"
+
+func on_playing(g,status):
+	if g!=generation or !player:return
+	status.hide()
+	if !started:
+		started=true
+		if resume_ms>0:player.set_time(resume_ms,false)
+		report("")
+	pause_button.text="Pause"
+
+func on_error(g):
+	if g!=generation or !player:return
+	controls.show()
+	toast("Playback failed. Check server permissions, codecs and network access.")
+
+func on_end(g):
+	if g!=generation or !player or !started:return
+	if !auto_next or !advance(1,true):back()
+
+func advance(delta,automatic=false):
+	for i in queue.size():
+		if queue[i].Id!=playing.Id:continue
+		if i+delta<0 or i+delta>=queue.size():break
+		var next=queue[i+delta]
+		if next.Type=="Photo":
+			go(["Photo",next],false,true)
+		else:
+			var continuous=auto_next
+			go(["Player",next,0],false,true)
+			auto_next=continuous
+			controls.get_node("Auto").text="Auto-next on" if auto_next else "Auto-next off"
+		return true
+	if !automatic:toast("End of queue")
+	return false
+
+func cycle_stereo():
+	stereo=(stereo+1)%3
+	controls.get_node("Stereo").text=["2D","Side by side","Top / bottom"][stereo]
+	if stereo!=0:hide_controls()
+
+func hide_controls():
+	controls.hide()
+
+func report(suffix):
+	if !player or !api.token:return
+	var data={"ItemId":playing.Id,"MediaSourceId":source_id,"PlaySessionId":session_id,"PositionTicks":maxi(0,player.get_time())*10000,"IsPaused":player.get_state()==VLCMediaPlayer.STATE_PAUSED,"CanSeek":player.is_seekable(),"PlayMethod":"Transcode" if transcode else "DirectPlay"}
+	api.request("/Sessions/Playing"+suffix,HTTPClient.METHOD_POST,data)
+
+func stop_media():
+	if player:
+		if started:report("/Stopped")
+		if live_id and api.token:api.request("/LiveStreams/Close?liveStreamId="+live_id.uri_encode(),HTTPClient.METHOD_POST)
+		live_id=""
+		if transcode and api.token:api.request("/Videos/ActiveEncodings?deviceId="+api.device+"&playSessionId="+session_id,HTTPClient.METHOD_DELETE)
+		started=false
+		var old=player
+		player=null
+		old.stop_async()
+		old.queue_free()
+	playing={}
+
+func toggle_play():
+	if player:
+		var pause=player.is_playing()
+		player.set_pause(pause)
+		pause_button.text="Play" if pause else "Pause"
+		controls.show()
+		idle=0
+		last_report=10
+
+func seek(value):
+	if player and player.is_seekable():player.set_position(value/1000.0,false)
+
+func jump(ms):
+	if player and player.is_seekable():player.jump_time(ms)
+
+func track(kind):
+	if !player:return
+	var list=player.get_tracklist(kind,false)
+	if !list or !list.tracklist_count():
+		toast("No tracks available")
+		return
+	var tracks=list.get_tracks()
+	var i=0
+	for n in tracks.size():
+		if tracks[n].is_selected():i=n+1
+	if i==tracks.size() and kind==2:
+		player.unselect_track_type(kind)
+		toast("Subtitles off")
+		return
+	var choice=tracks[i%tracks.size()]
+	player.select_track(choice)
+	toast(choice.get_name()+"  "+choice.get_language())
+
+func speed():
+	if !player:return
+	var rate=player.get_rate()+0.25
+	if rate>2:rate=0.5
+	player.set_rate(rate)
+	toast("Playback speed  %.2f×"%rate)
+
+func volume():
+	if !player:return
+	var db=player.get_volume_db()
+	db=0 if db<=-24 else db-4
+	player.set_volume_db(db)
+	toast("Volume  %d dB"%db)
+
+func _input(event):
+	if event.is_action_pressed("ui_cancel"): back()
+	if !player:return
+	if event is InputEventMouseButton and event.pressed or event is InputEventMouseMotion and event.relative.length()>(14 if vr else 3):
+		idle=0
+		controls.show()
+	if event is InputEventKey and event.pressed and !event.echo:
+		match event.keycode:
+			KEY_SPACE: toggle_play()
+			KEY_LEFT: jump(-10000)
+			KEY_RIGHT: jump(30000)
+
+func _process(delta):
+	if slideshow and playing.get("Type")=="Photo":
+		slide_timer+=delta
+		if slide_timer>6:
+			slide_timer=0
+			if !advance(1,true):slideshow=false
+	if !player:return
+	idle+=delta
+	last_report+=delta
+	if player.is_playing() and idle>5 and playing.get("MediaType")!="Audio":controls.hide()
+	if started and last_report>10:
+		last_report=0
+		report("/Progress")
+	if controls.visible:
+		timestamp.text=duration(player.get_time()/1000.0)+"  /  "+duration(player.get_length()/1000.0)
+		if !Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): timeline.set_value_no_signal(player.get_position()*1000)
+
+func photo(item):
+	playing=item
+	slide_timer=0
+	box(page,0,0,1600,900,Color.BLACK)
+	api.art(pic(page,0,0,1600,805,true),item,1920)
+	button(page,"‹ Back",32,815,145,62,back)
+	label(page,item.Name,206,815,750,62,26,Color.WHITE,true)
+	button(page,"Previous",965,815,166,62,advance.bind(-1))
+	button(page,"Stop" if slideshow else "Slideshow",1146,815,205,62,toggle_slides,true)
+	button(page,"Next",1366,815,168,62,advance.bind(1))
+
+func toggle_slides():
+	slideshow=!slideshow
+	photo_refresh()
+
+func photo_refresh():
+	go(["Photo",playing],false,true)
+
+func close_book():
+	if archive:
+		archive.close()
+		archive=null
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://reading.zip"))
+	pages=[]
+
+func read_book(item):
+	playing=item
+	button(page,"‹ Back",35,18,143,62,back)
+	label(page,item.Name,203,18,875,62,26,ink,true)
+	button(page,"Previous",1100,18,171,62,turn_page.bind(-1))
+	page_counter=label(page,"",1280,18,141,62,21,muted)
+	page_counter.horizontal_alignment=1
+	button(page,"Next",1430,18,131,62,turn_page.bind(1))
+	scroll_area(100)
+	var g=generation
+	var message=label(body,"Loading book…",121,90,1360,92,28,muted)
+	pages=[]
+	var format=str(item.get("Container","")).to_lower()
+	if format in ["pdf","mobi","azw","azw3","cbr"]:
+		book_fallback(message,item)
+		return
+	var bytes=await api.request("/Items/"+item.Id+"/Download",HTTPClient.METHOD_GET,null,true)
+	if generation!=g:return
+	if !bytes:
+		message.text="Download unavailable. Check access and the 128 MiB size limit."
+		return
+	archive=null
+	if bytes.slice(0,2).get_string_from_ascii()=="PK":
+		var tmp="user://reading.zip"
+		var file=FileAccess.open(tmp,FileAccess.WRITE)
+		file.store_buffer(bytes)
+		file.close()
+		archive=ZIPReader.new()
+		if archive.open(tmp)==OK:
+			var pictures=[]
+			for path in archive.get_files():
+				match path.get_extension().to_lower():
+					"xhtml","html","htm":pages.append(path)
+					"jpg","jpeg","png","webp":pictures.append(path)
+			var spine=epub_spine()
+			if spine:pages=spine
+			else:
+				if !pages:pages=pictures
+				pages.sort_custom(func(a,b):return a.naturalnocasecmp_to(b)<0)
+	elif str(item.get("Container","")).to_lower() in ["txt","text"]:pages=[bytes.get_string_from_utf8()]
+	if !pages:
+		book_fallback(message,item)
+		return
+	message.queue_free()
+	page_number=clampi(api.settings.get_value("books",item.Id,0),0,pages.size()-1)
+	turn_page(0)
+
+func book_fallback(message,item):
+	message.text="This format needs another reader. Open the item in Jellyfin Web to download it."
+	var link=api.base+"/web/index.html#!/details?id="+item.Id.uri_encode()+"&serverId="+api.server_id.uri_encode()
+	button(body,"Open in Jellyfin Web",121,219,342,68,OS.shell_open.bind(link),true)
+
+func epub_spine():
+	var package=""
+	for path in archive.get_files():
+		if path.get_extension().to_lower()=="opf":
+			package=path
+			break
+	if !package:return []
+	var parser=XMLParser.new()
+	if parser.open_buffer(archive.read_file(package))!=OK:return []
+	var manifest={}
+	var order=[]
+	while parser.read()==OK:
+		if parser.get_node_type()!=XMLParser.NODE_ELEMENT:continue
+		var tag=parser.get_node_name().get_slice(":",parser.get_node_name().count(":"))
+		if tag=="item":
+			var href=parser.get_named_attribute_value_safe("href").get_slice("#",0).uri_decode()
+			manifest[parser.get_named_attribute_value_safe("id")]=package.get_base_dir().path_join(href).simplify_path()
+		elif tag=="itemref":
+			var id=parser.get_named_attribute_value_safe("idref")
+			if manifest.has(id) and manifest[id] in pages:order.append(manifest[id])
+	return order
+
+func turn_page(step):
+	if !pages:return
+	page_number=clampi(page_number+step,0,pages.size()-1)
+	api.settings.set_value("books",playing.Id,page_number)
+	if api.persist:api.settings.save("user://preferences.cfg")
+	page_counter.text="%d / %d"%[page_number+1,pages.size()]
+	if is_instance_valid(reader):reader.queue_free()
+	var path=pages[page_number]
+	var text=path
+	if archive:
+		var bytes=archive.read_file(path)
+		if path.get_extension().to_lower() in ["jpg","jpeg","png","webp"]:
+			reader=pic(body,0,0,1580,787,true)
+			var image=Image.new()
+			var decoder={"png":"load_png_from_buffer","webp":"load_webp_from_buffer"}.get(path.get_extension().to_lower(),"load_jpg_from_buffer")
+			if image.call(decoder,bytes)==OK:
+				reader.texture=ImageTexture.create_from_image(image)
+			return
+		var tags=RegEx.new()
+		tags.compile("(?is)<(head|script|style)\\b.*?</\\1>|<[^>]*>")
+		text=tags.sub(bytes.get_string_from_utf8().replace("</p>","\n\n"),"",true).xml_unescape().strip_edges()
+	reader=label(body,text,175,20,1250,740,29,ink)
+	reader.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	reader.clip_text=false
+	reader.text_overrun_behavior=TextServer.OVERRUN_NO_TRIMMING
+	reader.vertical_alignment=VERTICAL_ALIGNMENT_TOP
+	await get_tree().process_frame
+	if is_instance_valid(reader) and is_instance_valid(scroller):
+		body.custom_minimum_size.y=reader.get_minimum_size().y+120
+		scroll_position.y=0
+		scroller.scroll_vertical=0

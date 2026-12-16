@@ -1,0 +1,6 @@
+﻿.godot/
+.tools/
+dist/
+addons/godot-vlc/
+*.keystore
+export_credentials.cfg

@@ -1,0 +1,12 @@
+Jellyfin VR is an independent client. It is not affiliated with the Jellyfin project.
+Jellyfin icon © Jellyfin contributors, CC BY-SA 4.0, used unchanged.
+https://github.com/jellyfin/jellyfin-ux/blob/master/branding/SVG/icon-transparent.svg
+https://creativecommons.org/licenses/by-sa/4.0/
+Inter © The Inter Project Authors, SIL OFL 1.1.
+Godot Engine 4.6.3, MIT. Third-party notices at https://godotengine.org/license/
+godot-vlc v1.4.1, LGPL 2.1 or later, with dynamically linked VLC and its dependencies.
+See https://github.com/xiSage/godot-vlc/tree/v1.4.1 for source, build instructions,
+library versions, notices and licensing details. The runtime includes LGPLv3 components.
+Replacement libraries may be substituted alongside the executable or rebuilt into
+the APK by replacing the platform files under addons/godot-vlc/bin and rebuilding.
+VLC sources are available at https://code.videolan.org/videolan/vlc.

@@ -1,0 +1,23 @@
+param([string]$FFmpeg='ffmpeg.exe')
+$ErrorActionPreference='Stop'
+Set-Location $PSScriptRoot
+& $FFmpeg -loglevel error -f lavfi -i 'testsrc2=size=640x360:rate=24' -f lavfi -i anullsrc -t 12 -c:v libx264 -c:a aac -movflags +faststart -y .tools/test.mp4
+if ($LASTEXITCODE) {throw 'Unable to generate test clip'}
+& $FFmpeg -loglevel error -i .tools/test.mp4 -frames:v 1 -y .tools/test.jpg
+if ($LASTEXITCODE) {throw 'Unable to generate test image'}
+$fixture=Start-Process node -ArgumentList 'tests/fixture.cjs' -WindowStyle Hidden -RedirectStandardOutput .tools/requests.log -RedirectStandardError .tools/fixture.err -PassThru
+try {
+    Start-Sleep -Milliseconds 500
+    if ($fixture.HasExited) { throw 'Could not start fixture on port 18341' }
+    foreach ($suite in 'integration','theater') {
+        $log=".tools/$suite"
+        $process=Start-Process .tools/Godot_v4.6.3-stable_win64_console.exe -WindowStyle Hidden -ArgumentList "--xr-mode off --position -3200,-3200 --max-fps 60 --script tests/$suite.gd --quit-after 1800" -RedirectStandardOutput "$log.log" -RedirectStandardError "$log.err" -PassThru -Wait
+        Get-Content "$log.log"
+        if ($process.ExitCode -or (Select-String -Path "$log.err" -Pattern 'ERROR:') -or !(Select-String -Path "$log.log" -Pattern 'TEST COMPLETED')) {
+            Get-Content "$log.err"
+            throw "$suite failed"
+        }
+    }
+} finally {
+    if (!$fixture.HasExited) {Stop-Process -Id $fixture.Id}
+}
