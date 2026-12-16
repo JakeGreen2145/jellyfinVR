@@ -11,6 +11,7 @@ import datetime from '../../scripts/datetime';
 import imageLoader from '../images/imageLoader';
 import layoutManager from '../layoutManager';
 import browser from '../../scripts/browser';
+import { chapterLayout } from './chapterLayout';
 
 const enableFocusTransform = !browser.slow && !browser.edge;
 
@@ -34,7 +35,7 @@ function buildChapterCardsHtml(item, chapters, options) {
 
     let shape = (options.backdropShape || 'backdrop');
 
-    if (videoStream.Width && videoStream.Height && (videoStream.Width / videoStream.Height) <= 1.2) {
+    if (videoStream.Width && videoStream.Height && (videoStream.Width / videoStream.Height) <= chapterLayout.squareMaxAspect) {
         shape = (options.squareShape || 'square');
     }
 
@@ -74,7 +75,7 @@ function getImgUrl({ Id }, { ImageTag }, index, maxWidth, apiClient) {
 
             maxWidth: maxWidth,
             tag: ImageTag,
-            type: 'Chapter',
+            type: chapterLayout.imageType,
             index
         });
     }
@@ -83,7 +84,7 @@ function getImgUrl({ Id }, { ImageTag }, index, maxWidth, apiClient) {
 }
 
 function buildChapterCard(item, apiClient, chapter, index, { width, coverImage }, className, shape) {
-    const imgUrl = getImgUrl(item, chapter, index, width || 400, apiClient);
+    const imgUrl = getImgUrl(item, chapter, index, width || chapterLayout.imageWidth, apiClient);
 
     let cardImageContainerClass = 'cardContent cardContent-shadow cardImageContainer chapterCardImageContainer';
     if (coverImage) {

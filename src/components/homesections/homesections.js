@@ -6,6 +6,7 @@ import ServerConnections from 'lib/jellyfin-apiclient/ServerConnections';
 import Dashboard from 'utils/dashboard';
 import { queryClient } from 'utils/query/queryClient';
 
+import { resumeSections } from './resumeSections';
 import { loadRecordings } from './sections/activeRecordings';
 import { loadLibraryButtons } from './sections/libraryButtons';
 import { loadLibraryTiles } from './sections/libraryTiles';
@@ -158,14 +159,12 @@ function loadSection(page, apiClient, user, userSettings, userViews, section, in
             loadNextUp(elem, apiClient, userSettings, options);
             break;
         case HomeSectionType.Resume:
-            loadResume(elem, apiClient, 'HeaderContinueWatching', 'Video', userSettings, options);
-            break;
         case HomeSectionType.ResumeAudio:
-            loadResume(elem, apiClient, 'HeaderContinueListening', 'Audio', userSettings, options);
+        case HomeSectionType.ResumeBook: {
+            const { label, mediaType } = resumeSections[section];
+            loadResume(elem, apiClient, label, mediaType, userSettings, options);
             break;
-        case HomeSectionType.ResumeBook:
-            loadResume(elem, apiClient, 'HeaderContinueReading', 'Book', userSettings, options);
-            break;
+        }
         case HomeSectionType.SmallLibraryTiles:
             loadLibraryTiles(elem, userViews, options);
             break;
