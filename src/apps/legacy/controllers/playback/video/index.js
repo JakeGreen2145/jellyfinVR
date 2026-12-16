@@ -7,6 +7,8 @@ import { TICKS_PER_MINUTE, TICKS_PER_SECOND } from 'constants/time';
 import { EventType } from 'constants/eventType';
 
 import { playbackManager } from 'components/playback/playbackmanager';
+import { attachTheater } from 'components/playback/vrTheater';
+import toast from 'components/toast/toast';
 import browser from 'scripts/browser';
 import dom from 'utils/dom';
 import inputManager from 'scripts/inputManager';
@@ -1693,7 +1695,15 @@ export default function (view) {
         headerElement.classList.add('osdHeader');
         setBackdropTransparency(TRANSPARENCY_LEVEL.Full);
     });
+    let detachTheater;
     view.addEventListener('viewshow', function () {
+        detachTheater?.();
+        detachTheater = attachTheater(view.querySelector('.btnVrTheater'), {
+            isLocal: () => currentPlayer?.id === 'htmlvideoplayer',
+            format: () => currentItem?.Video3DFormat,
+            playPause: () => playbackManager.playPause(currentPlayer),
+            onError: () => toast(globalize.translate('VrTheaterUnavailable'))
+        });
         try {
             Events.on(playbackManager, 'playerchange', onPlayerChange);
             bindToPlayer(playbackManager.getCurrentPlayer());
@@ -1801,10 +1811,13 @@ export default function (view) {
     });
     view.querySelector('.btnVideoOsdSettings').addEventListener('click', onSettingsButtonClick);
     view.addEventListener('viewhide', function () {
+        detachTheater?.();
+        detachTheater = null;
         clearHideAnimationEventListeners(headerElement);
         headerElement.classList.remove('hide');
     });
     view.addEventListener('viewdestroy', function () {
+        detachTheater?.();
         if (self.touchHelper) {
             self.touchHelper.destroy();
             self.touchHelper = null;

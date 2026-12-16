@@ -1,6 +1,7 @@
 import { LayoutMode, LegacyLayoutModes } from 'constants/layoutMode';
 
 import { appHost } from './apphost';
+import { useHeadsetLayout } from './playback/vrTheater';
 import browser from '../scripts/browser';
 import appSettings from '../scripts/settings/appSettings';
 import Events from '../utils/events.ts';
@@ -66,6 +67,10 @@ class LayoutManager {
     }
 
     init() {
+        if (useHeadsetLayout(window.location.search, navigator.userAgent)) {
+            this.setLayout(LayoutMode.Tv, false);
+            return;
+        }
         const saved = this.getSavedLayout();
         if (saved) {
             this.setLayout(saved, false);
