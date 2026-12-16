@@ -18,6 +18,12 @@ Use one grip away from a cover to move the screen and two to resize it. Equirect
 
 Save and arrange a personal shelf, browse album sleeves with a floating music deck, walk around framed photos, or hold a book in your left hand. Choose a cinema, living room, outdoor setting or empty space. SyncPlay lets friends join a screening from their own devices and control the same movie together. See the [room and SyncPlay controls](native/README.md#using-the-room).
 
+## Watch without a connection
+
+Choose **Offline media** at sign-in to browse local files or downloads. Save originals or request smaller H.264 copies of movies, episodes, entire seasons or series. Saved files remain available to everyone using the installation after logout.
+
+The VR player also includes a music visualizer driven by the audio spectrum, room lighting sampled from the screen and an experimental on-device 2D-to-stereo depth model. See the [offline and immersive controls](native/README.md#offline-media-and-downloads) for limitations and testing instructions.
+
 ## Build the native apps
 
 See the [native setup guide](native/README.md) for prerequisites, controls and test coverage. On Windows run the following in PowerShell from this checkout.

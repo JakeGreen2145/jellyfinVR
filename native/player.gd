@@ -59,6 +59,8 @@ var started=false
 var transcode=false
 var resume_ms=0
 var stereo=0
+var visualizing=false
+var depth_amount=0.014
 var projection=0
 var archive
 var pages=[]
@@ -104,6 +106,7 @@ func play_item(item,ticks,convert=false):
 		label(page,", ".join(item.get("Artists",[])),100,628,1400,52,25,Color.LIGHT_GRAY).horizontal_alignment=1
 	auto_next=audio or item.Type=="Episode"
 	player=put(page,VLCMediaPlayer.new(),0,0,1600,900)
+	if vr and audio:player.bus=&"JellyfinFX"
 	player.set_autoplay(false)
 	player.set_stretch_mode(TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
 	player.playing.connect(on_playing.bind(g,status))
@@ -118,12 +121,17 @@ func play_item(item,ticks,convert=false):
 	if vr and !live:
 		button(controls,"Chapters",629,15,200,59,func():emit_signal("chapters_requested"))
 	if vr and audio:
+		button(controls,"Visualizer",47,107,241,62,visualize)
 		button(controls,"Music deck",1090,15,215,59,func():emit_signal("deck_requested"))
 	if vr and !audio:
 		var mode=button(controls,"2D",1090,15,215,59,cycle_stereo)
 		mode.name="Stereo"
 		var lens=button(controls,"Flat screen",47,107,234,62,cycle_projection)
 		lens.name="Projection"
+		var convert_depth=button(controls,"2D to 3D",297,107,244,62,convert_stereo)
+		convert_depth.name="Convert"
+		var strength=button(controls,"Depth  "+depth_label(),559,107,262,62,adjust_depth)
+		strength.name="Strength"
 	button(controls,"Hide controls",1325,15,228,59,hide_controls)
 	party_badge=button(controls,"",1040,107,510,62,leave_party)
 	refresh_party()
@@ -164,8 +172,13 @@ func play_item(item,ticks,convert=false):
 			on_error(g)
 			return
 		transcode=true
-	var url=api.base+path if "api_key=" in path else api.stream(path)
-	var media=VLCMedia.load_from_mrl(url)
+	var local=api.local_path(item)
+	var media
+	if local:
+		media=VLCMedia.load_from_file(ProjectSettings.globalize_path(local))
+	else:
+		var url=api.base+path if "api_key=" in path else api.stream(path)
+		media=VLCMedia.load_from_mrl(url)
 	if !media:
 		on_error(g)
 		return
@@ -174,7 +187,7 @@ func play_item(item,ticks,convert=false):
 	# pace audio, with automatic detection for formats it cannot open.
 	if audio:media.add_option(":demux=avformat,any")
 	resume_ms=int(ticks/10000.0)
-	if !transcode:
+	if !local and !transcode:
 		for stream in item.get("MediaStreams",[]):
 			if stream.get("IsExternal",false) and stream.Type=="Subtitle" and stream.get("IsTextSubtitleStream",false):
 				var sub=api.stream("/Videos/%s/%s/Subtitles/%d/Stream.srt"%[item.Id,source_id,stream.Index])
@@ -222,12 +235,33 @@ func advance(delta,automatic=false):
 	if !automatic:toast("End of queue")
 	return false
 
+func visualize():
+	visualizing=true
+	hide_controls()
+
+func depth_label():
+	return "Low" if depth_amount<0.01 else ("High" if depth_amount>0.02 else "Medium")
+
+func adjust_depth():
+	depth_amount=0.014 if depth_amount<0.01 else (0.024 if depth_amount<0.02 else 0.007)
+	controls.get_node("Strength").text="Depth  "+depth_label()
+
+func convert_stereo():
+	projection=0
+	stereo=0 if stereo==3 else 3
+	controls.get_node("Stereo").text="2D"
+	controls.get_node("Convert").text="Disable 3D" if stereo==3 else "2D to 3D"
+	controls.get_node("Projection").text="Flat screen"
+	if stereo==3:hide_controls()
+
 func cycle_stereo():
+	controls.get_node("Convert").text="2D to 3D"
 	stereo=(stereo+1)%3
 	controls.get_node("Stereo").text=["2D","Side by side","Top / bottom"][stereo]
 	if stereo!=0:hide_controls()
 
 func cycle_projection():
+	if stereo==3:convert_stereo()
 	projection=(projection+1)%3
 	controls.get_node("Projection").text=["Flat screen","180°","360°"][projection]
 	if projection!=0:hide_controls()
@@ -236,11 +270,18 @@ func hide_controls():
 	controls.hide()
 
 func report(suffix):
-	if !player or !api.token:return
+	if !player:return
+	if api.local_path(playing):
+		var pos=maxi(0,player.get_time())
+		api.settings.set_value("positions",playing.Id,0 if player.get_length()-pos<2500 else pos)
+		if api.persist:api.settings.save("user://preferences.cfg")
+		return
+	if !api.token:return
 	var data={"ItemId":playing.Id,"MediaSourceId":source_id,"PlaySessionId":session_id,"PositionTicks":maxi(0,player.get_time())*10000,"IsPaused":player.get_state()==VLCMediaPlayer.STATE_PAUSED,"CanSeek":player.is_seekable(),"PlayMethod":"Transcode" if transcode else "DirectPlay"}
 	api.request("/Sessions/Playing"+suffix,HTTPClient.METHOD_POST,data)
 
 func stop_media():
+	visualizing=false
 	if player:
 		if started:report("/Stopped")
 		if live_id and api.token:api.request("/LiveStreams/Close?liveStreamId="+live_id.uri_encode(),HTTPClient.METHOD_POST)
@@ -261,7 +302,7 @@ func toggle_play():
 		var pause=player.is_playing()
 		player.set_pause(pause)
 		pause_button.text="Play" if pause else "Pause"
-		controls.show()
+		if !visualizing:controls.show()
 		idle=0
 		last_report=10
 
@@ -306,7 +347,7 @@ func volume():
 
 func _input(event):
 	if event.is_action_pressed("ui_cancel"): back()
-	if !player or is_instance_valid(mixer):return
+	if !player or visualizing or is_instance_valid(mixer):return
 	if (event is InputEventMouseButton and event.pressed) or (event is InputEventMouseMotion and event.relative.length()>(14 if vr else 3) and (!vr or projection==0)):
 		idle=0
 		controls.show()
@@ -380,7 +421,12 @@ func read_book(item):
 	if format in ["pdf","mobi","azw","azw3","cbr"]:
 		book_fallback(message,item)
 		return
-	var bytes=await api.request("/Items/"+item.Id+"/Download",HTTPClient.METHOD_GET,null,true)
+	var local=api.local_path(item)
+	var bytes
+	if local:
+		var input=FileAccess.open(local,FileAccess.READ)
+		if input and input.get_length()<=134217728:bytes=input.get_buffer(input.get_length())
+	else:bytes=await api.request("/Items/"+item.Id+"/Download",HTTPClient.METHOD_GET,null,true)
 	if generation!=g:return
 	if !bytes:
 		message.text="Download unavailable. Check access and the 128 MiB size limit."
@@ -419,6 +465,9 @@ func read_book(item):
 	turn_page(0)
 
 func book_fallback(message,item):
+	if api.local_path(item):
+		message.text="This format needs another reader."
+		return
 	message.text="This format needs another reader. Open the item in Jellyfin Web to download it."
 	var link=api.base+"/web/index.html#!/details?id="+item.Id.uri_encode()+"&serverId="+api.server_id.uri_encode()
 	button(body,"Open in Jellyfin Web",121,219,342,68,OS.shell_open.bind(link),true)

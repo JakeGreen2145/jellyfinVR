@@ -26,7 +26,7 @@ Section "Jellyfin VR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortCut "$SMPROGRAMS\Jellyfin VR.lnk" "$INSTDIR\JellyfinVR.exe"
   WriteRegStr HKCU "${APPKEY}" "DisplayName" "Jellyfin VR"
-  WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "0.4.0"
+  WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "0.5.0"
   WriteRegStr HKCU "${APPKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${APPKEY}" "DisplayIcon" "$INSTDIR\JellyfinVR.exe"
   WriteRegStr HKCU "${APPKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

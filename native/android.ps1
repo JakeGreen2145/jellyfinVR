@@ -10,6 +10,10 @@ function Invoke-CheckedTool {
 Invoke-CheckedTool $java @('-jar','.tools/apktool.jar','d','-s','-f','-o','.tools/decoded','.tools/unsigned.apk')
 $manifest="$PWD/.tools/decoded/AndroidManifest.xml"
 $features=@"
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <uses-feature android:name="android.hardware.vr.headtracking" android:version="1" android:required="true"/>
     <uses-permission android:name="org.khronos.openxr.permission.OPENXR"/>
     <uses-permission android:name="org.khronos.openxr.permission.OPENXR_SYSTEM"/>

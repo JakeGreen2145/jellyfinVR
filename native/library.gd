@@ -51,9 +51,13 @@ var filter_names=["All items","Unplayed","Played","Favorites"]
 var filter_index=0
 var descending=false
 
+var offline=preload("res://offline.gd").new()
+
 func start(is_vr):
 	vr=is_vr
 	init_ui()
+	add_child(offline)
+	offline.setup(self)
 	party.ui=self
 	party.api=api
 	add_child(party)
@@ -73,6 +77,7 @@ func sign_in():
 	logo(page,247,209,242)
 	label(page,"Jellyfin",149,469,340,110,93,ink,true)
 	label(page,"VR",508,499,88,63,48,accent,true)
+	button(page,"Offline media",202,659,382,75,go.bind(["Offline",false],true))
 	var x=886
 	label(page,"Sign in",x,124,560,85,54,ink,true)
 	label(page,"Server address",x,242,540,36,21,muted,true)
@@ -136,6 +141,7 @@ func quick_connect(server):
 	code.text="Code expired"
 
 func signed_out():
+	offline.cancel()
 	party.leave(false)
 	stop_media()
 	close_book()
@@ -144,12 +150,14 @@ func signed_out():
 	sign_in()
 
 func logout():
+	offline.cancel()
 	party.leave()
 	api.request("/Sessions/Logout",HTTPClient.METHOD_POST)
 	api.clear()
 	signed_out()
 
 func shutdown():
+	offline.cancel()
 	party.leave()
 	stop_media()
 	close_book()
@@ -158,14 +166,17 @@ func back():
 	if is_instance_valid(keyboard):
 		hide_keys()
 		return
-	if !api.token:
+	if !api.token and !history:
+		stop_media()
+		close_book()
+		current=[]
 		sign_in()
 		return
 	if history: go(history.pop_back(),false,true)
 	else: go(["Home"],true)
 
 func go(dest,root=false,replace=false):
-	if dest[0]=="Player" and party.group and !party.entry:
+	if dest[0]=="Player" and party.group and !party.entry and !api.local_path(dest[1]):
 		party.play(dest[1])
 		return
 	if root: history.clear()
@@ -181,6 +192,8 @@ func go(dest,root=false,replace=false):
 	match dest[0]:
 		"Player": play_item(dest[1],dest[2],dest.size()>3)
 		"Read": read_book(dest[1])
+		"Offline": offline.render(dest[1])
+		"Download": offline.options(dest[1])
 		"Photo": photo(dest[1])
 		_:
 			nav(dest[0])
@@ -237,6 +250,7 @@ func join_group(id):
 	elif g==generation:toast("Could not join SyncPlay. Check server permissions.")
 
 func settings():
+	button(page,"Offline media",1150,113,355,60,go.bind(["Offline",false]))
 	label(page,"Settings",72,109,900,65,41,ink,true)
 	label(page,"Theme",72,182,500,46,28,ink,true)
 	var i=0
@@ -443,6 +457,9 @@ func grid(path,offset,top):
 		button(body,"Shuffle",267,8,185,58,play_group.bind(playable,true))
 		label(body,"%d playable items on this page"%playable.size(),486,8,885,58,21,muted)
 		start_y=88
+	if current.size()>3 and current[3] in ["Series","Season"] and api.can_download:
+		button(body,"Download "+current[3].to_lower(),924,8,317,58,offline.prepare_show.bind(current))
+		start_y=88
 	if vr:
 		var photos=items.filter(func(it):return it.Type=="Photo")
 		if photos:
@@ -497,6 +514,8 @@ func details(summary):
 	button(page,"Mark unplayed" if data.get("Played",false) else "Mark played",1283,640,235,70,toggle.bind(item,"Played"))
 	if !book and item.get("MediaType")=="Video" and item.Type!="TvChannel":
 		button(page,"Transcode",548,738,278,61,go.bind(["Player",item,resume,true]))
+	if item.Type!="TvChannel" and api.can_download and item.get("CanDownload",true):
+		button(page,"Download",1156,738,346,61,go.bind(["Download",item]))
 	if vr:
 		var saved=saved_shelf().any(func(it):return it.Id==item.Id)
 		button(page,"Remove from shelf" if saved else "Save to shelf",844,738,298,61,toggle_shelf.bind(item))

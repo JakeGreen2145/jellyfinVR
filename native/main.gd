@@ -17,6 +17,8 @@ var original=Transform3D.IDENTITY
 var stick_ready=true
 var gallery_index=0
 var shelf_hand
+var depth
+var effects
 var dome:MeshInstance3D
 var spill:MeshInstance3D
 var anchor=Vector3.ZERO
@@ -62,6 +64,20 @@ func _ready():
 		mat.set_shader_parameter("panel_texture",panel.get_texture())
 		screen.material_override=mat
 		add_child(screen)
+		depth=SubViewport.new()
+		depth.disable_3d=true
+		depth.size=Vector2i(192,108)
+		depth.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		add_child(depth)
+		var inference=ColorRect.new()
+		inference.size=depth.size
+		inference.material=ShaderMaterial.new()
+		inference.material.shader=preload("res://depth.gdshader")
+		inference.material.set_shader_parameter("frame",panel.get_texture())
+		depth.add_child(inference)
+		mat.set_shader_parameter("depth_map",depth.get_texture())
+		effects=preload("res://visualizer.gd").new()
+		add_child(effects)
 		spill=MeshInstance3D.new()
 		spill.mesh=QuadMesh.new()
 		spill.mesh.size=screen.mesh.size*2
@@ -148,13 +164,17 @@ func toggle_chapters():
 func button(key,hand):
 	active_hand=hand
 	if key=="by_button":
+		if ui.visualizing:
+			ui.visualizing=false
+			ui.controls.show()
+			return
 		if room.gallery:close_gallery()
 		elif deck or book_held:
 			restore_panel()
 			row.dismiss()
 		elif row.visible:row.dismiss()
 		else:ui.back()
-	if key=="primary_click":toggle_chapters()
+	if key=="primary_click" and !ui.visualizing:toggle_chapters()
 	if key=="ax_button":ui.toggle_play()
 
 func place(direction,factor):
@@ -239,12 +259,25 @@ func click(index,down):
 	event.pressed=down
 	panel.push_input(event,true)
 
-func update_cinema():
+func update_cinema(delta):
 	var cinema=ui.player and !ui.controls.visible
 	var texture=ui.player.get_texture() if cinema and ui.projection!=0 else null
 	dome.visible=texture!=null
-	room.visible=!dome.visible
-	screen.visible=!dome.visible and !room.gallery
+	effects.visible=cinema and ui.visualizing
+	if effects.visible:
+		effects.global_transform=Transform3D(screen.global_basis.orthonormalized(),anchor)
+		effects.update(delta,ui.player.is_playing())
+	room.visible=!dome.visible and !effects.visible
+	screen.visible=room.visible and !room.gallery
+	var inference=cinema and ui.stereo==3 and screen.visible
+	depth.render_target_update_mode=SubViewport.UPDATE_ALWAYS if inference else SubViewport.UPDATE_DISABLED
+	screen.material_override.set_shader_parameter("strength",ui.depth_amount)
+	var reactive=room.visible and ui.player and api.settings.get_value("app","spill",true)
+	for material in room.materials.values():
+		if material.get_shader_parameter("reactive")!=reactive:
+			material.set_shader_parameter("reactive",reactive)
+			material.set_shader_parameter("screen_light",panel.get_texture() if reactive else null)
+		if reactive:material.set_shader_parameter("packing",ui.stereo if cinema else 0)
 	if dome.visible:
 		dome.global_transform=Transform3D(screen.global_basis.orthonormalized(),head.global_position)
 		dome.material_override.set_shader_parameter("movie",texture)
@@ -259,7 +292,7 @@ func update_cinema():
 
 func _process(delta):
 	if !screen:return
-	update_cinema()
+	update_cinema(delta)
 	center_delay+=delta
 	if pending_center and (head.position.length()>0.01 or center_delay>1.5):
 		anchor=head.global_position
@@ -298,8 +331,9 @@ func _process(delta):
 				row.select_focused()
 			return
 	if row_pressed:return
-	if dome.visible:
+	if dome.visible or effects.visible or (ui.player and !ui.controls.visible and (ray==head or ui.stereo==3)):
 		if down:
+			ui.visualizing=false
 			ui.controls.show()
 			ui.idle=0
 			row_pressed=true
