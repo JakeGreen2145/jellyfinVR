@@ -1,6 +1,42 @@
 extends "res://player.gd"
 
 signal center_requested
+signal room_requested(key)
+signal gallery_requested(index)
+signal hold_requested
+signal deck_requested
+signal shelf_requested
+
+func personal_key():
+	return (api.base+"|"+api.uid).sha256_text()
+
+func saved_shelf():
+	return api.settings.get_value("shelves",personal_key(),[]).duplicate(true)
+
+func store_shelf(items):
+	api.settings.set_value("shelves",personal_key(),items)
+	if api.persist:api.settings.save("user://preferences.cfg")
+
+func shelve(item,remove=false):
+	var saved=saved_shelf()
+	for i in saved.size():
+		if saved[i].Id==item.Id:
+			if remove:
+				saved.remove_at(i)
+				store_shelf(saved)
+			return
+	if remove:return
+	var compact={}
+	for key in ["Id","Name","Type","MediaType","ProductionYear","SeriesName","SeriesId","AlbumId","IsFolder","Artists","ImageTags","BackdropImageTags","Container"]:
+		if item.has(key):compact[key]=item[key]
+	saved.append(compact)
+	store_shelf(saved)
+
+func toggle_shelf(item):
+	var saved=saved_shelf().any(func(it):return it.Id==item.Id)
+	shelve(item,saved)
+	go(current,false,true)
+
 signal row_requested(title,entries)
 signal chapters_requested
 signal page_changed
@@ -18,6 +54,9 @@ var descending=false
 func start(is_vr):
 	vr=is_vr
 	init_ui()
+	party.ui=self
+	party.api=api
+	add_child(party)
 	api.expired.connect(signed_out)
 	sign_in()
 
@@ -97,6 +136,7 @@ func quick_connect(server):
 	code.text="Code expired"
 
 func signed_out():
+	party.leave(false)
 	stop_media()
 	close_book()
 	history.clear()
@@ -104,11 +144,13 @@ func signed_out():
 	sign_in()
 
 func logout():
+	party.leave()
 	api.request("/Sessions/Logout",HTTPClient.METHOD_POST)
 	api.clear()
 	signed_out()
 
 func shutdown():
+	party.leave()
 	stop_media()
 	close_book()
 
@@ -123,9 +165,14 @@ func back():
 	else: go(["Home"],true)
 
 func go(dest,root=false,replace=false):
+	if dest[0]=="Player" and party.group and !party.entry:
+		party.play(dest[1])
+		return
 	if root: history.clear()
 	elif current and !replace and current!=dest: history.append(current)
-	if current and current[0]=="Player": stop_media()
+	if current and current[0]=="Player":
+		if dest[0]!="Player":party.leave()
+		stop_media()
 	if dest[0]!="Photo":slideshow=false
 	if dest[0]!="Read":close_book()
 	current=dest
@@ -140,6 +187,7 @@ func go(dest,root=false,replace=false):
 			match dest[0]:
 				"Home": home()
 				"Settings": settings()
+				"SyncPlay": groups()
 				"Details": details(dest[1])
 				"Search": search()
 				_: listing(dest)
@@ -156,8 +204,37 @@ func nav(active):
 		if key=="Live TV": dest=[key,"/LiveTv/Channels?addCurrentProgram=true",0]
 		button(page,key,entry[1],17,entry[2],58,go.bind(dest,true),false,true)
 		if active==key: box(page,entry[1]+20,74,entry[2]-40,4,accent,2)
-	label(page,api.username,1120,20,241,52,21,muted).horizontal_alignment=2
+	if vr:button(page,"Shelf",1086,17,132,58,func():shelf_requested.emit(),false,true)
+	button(page,party.title if party.group else "SyncPlay",1230,17,159,58,go.bind(["SyncPlay"]),false,true)
 	box(page,0,92,1600,1,Color(muted,0.14))
+
+func groups():
+	label(page,"SyncPlay",74,120,1050,72,42,ink,true)
+	if party.group:
+		label(page,party.title+"   ·   "+", ".join(party.participants),74,222,1400,62,26,ink)
+		button(page,"Leave group",74,310,260,62,func():party.leave();go(["SyncPlay"],false,true))
+		return
+	button(page,"Create group",1180,125,320,66,join_group.bind(""),true)
+	var g=generation
+	var list=await api.request("/SyncPlay/List")
+	if g!=generation:return
+	scroll_area(212)
+	if !list:
+		label(body,"No groups yet" if list is Array else api.error,76,12,1400,70,26,muted)
+		return
+	for i in list.size():
+		var info=list[i]
+		button(body,"Join   ·   "+info.GroupName+"   ·   "+", ".join(info.Participants),76,i*90,1420,75,join_group.bind(info.GroupId))
+	body.custom_minimum_size.y=list.size()*90
+
+func join_group(id):
+	var g=generation
+	toast("Connecting to SyncPlay…")
+	if await party.connect_group(id):
+		if g==generation:
+			go(["Home"],true)
+			toast("Joined "+party.title+". Choose a movie to share.")
+	elif g==generation:toast("Could not join SyncPlay. Check server permissions.")
 
 func settings():
 	label(page,"Settings",72,109,900,65,41,ink,true)
@@ -178,7 +255,10 @@ func settings():
 	if vr:
 		var light=api.settings.get_value("app","spill",true)
 		button(page,"Room light: On" if light else "Room light: Off",1090,550,333,65,toggle_spill)
-	label(page,"Grip to move   ·   Two grips to resize   ·   Tap grip to recenter   ·   Click stick for chapters",72,649,1450,60,24,muted)
+		for k in 4:
+			var key=preload("res://room.gd").NAMES[k]
+			button(page,key,72+k*254,637,238,62,room_requested.emit.bind(key),api.settings.get_value("app","room","Void")==key)
+	else:label(page,"Space to pause   ·   Arrow keys to seek   ·   Escape to go back",72,649,1450,60,24,muted)
 	label(page,api.username+"   ·   "+api.base,72,754,1040,70,24,ink,true)
 	button(page,"Sign out",1250,754,256,70,logout)
 
@@ -364,6 +444,9 @@ func grid(path,offset,top):
 		label(body,"%d playable items on this page"%playable.size(),486,8,885,58,21,muted)
 		start_y=88
 	if vr:
+		var photos=items.filter(func(it):return it.Type=="Photo")
+		if photos:
+			button(body,"Gallery",1040,8,205,58,func():queue=photos;gallery_requested.emit(0))
 		button(body,"Pull closer",1265,8,248,58,row_requested.emit.bind(current[0],items))
 		start_y=88
 	for i in items.size(): card(body,items[i],61+(i%6)*248,start_y+(i/6)*347,226,false,true,items)
@@ -377,6 +460,7 @@ func play_group(items,randomize):
 	queue=items.duplicate()
 	if randomize:queue.shuffle()
 	go(["Player",queue[0],0])
+	if party.group:return
 	auto_next=true
 	controls.get_node("Auto").text="Auto-next on"
 
@@ -413,6 +497,9 @@ func details(summary):
 	button(page,"Mark unplayed" if data.get("Played",false) else "Mark played",1283,640,235,70,toggle.bind(item,"Played"))
 	if !book and item.get("MediaType")=="Video" and item.Type!="TvChannel":
 		button(page,"Transcode",548,738,278,61,go.bind(["Player",item,resume,true]))
+	if vr:
+		var saved=saved_shelf().any(func(it):return it.Id==item.Id)
+		button(page,"Remove from shelf" if saved else "Save to shelf",844,738,298,61,toggle_shelf.bind(item))
 
 func toggle(item,key):
 	var g=generation

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, fog_disabled, depth_draw_never;
+render_mode unshaded, fog_disabled, depth_draw_never, blend_add;
 
 // Broad, low-intensity bounced light. Sample the video on the GPU only.
 // Both eyes see the same lighting, including with packed stereo video.
@@ -17,5 +17,6 @@ void fragment() {
 			light += texture(panel_texture, (uv + 0.15 * vec2(float(i), float(j))) * span).rgb;
 		}
 	}
-	ALBEDO = vec3(0.0007, 0.0009, 0.0019) + light / 9.0 * 0.09 * falloff * falloff;
+	ALBEDO = light / 9.0 * 0.09;
+	ALPHA = falloff * falloff;
 }

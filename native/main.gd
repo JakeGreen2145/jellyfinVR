@@ -10,6 +10,13 @@ var active_hand
 var held=false
 var last=Vector2.ZERO
 var row
+var room
+var book_held=false
+var deck=false
+var original=Transform3D.IDENTITY
+var stick_ready=true
+var gallery_index=0
+var shelf_hand
 var dome:MeshInstance3D
 var spill:MeshInstance3D
 var anchor=Vector3.ZERO
@@ -98,7 +105,18 @@ func _ready():
 	else:
 		add_child(ui)
 	ui.start(screen!=null)
-	if row:row.setup(ui)
+	if row:
+		row.setup(ui)
+		room=preload("res://room.gd").new()
+		room.ui=ui
+		add_child(room)
+		room.build(api.settings.get_value("app","room","Void"))
+		ui.room_requested.connect(choose_room)
+		ui.gallery_requested.connect(show_gallery)
+		ui.hold_requested.connect(hold_book)
+		ui.leaf_turned.connect(flip_leaf)
+		ui.deck_requested.connect(open_deck)
+		ui.shelf_requested.connect(row.open_personal)
 	ui.center_requested.connect(recenter)
 	get_tree().auto_accept_quit=false
 
@@ -113,6 +131,11 @@ func recenter():
 	pending_center=true
 
 func on_navigation():
+	if room and room.gallery:close_gallery()
+	var keep_deck=deck and ui.current and ui.current[0]=="Player" and ui.current[1].get("MediaType")=="Audio"
+	if deck or book_held:restore_panel()
+	if keep_deck:reopen_deck.call_deferred()
+	shelf_hand=null
 	if row and row.visible and (row.chapter_mode or !ui.current or ui.current[0]!="Details"):
 		row.dismiss()
 
@@ -125,7 +148,11 @@ func toggle_chapters():
 func button(key,hand):
 	active_hand=hand
 	if key=="by_button":
-		if row.visible:row.dismiss()
+		if room.gallery:close_gallery()
+		elif deck or book_held:
+			restore_panel()
+			row.dismiss()
+		elif row.visible:row.dismiss()
 		else:ui.back()
 	if key=="primary_click":toggle_chapters()
 	if key=="ax_button":ui.toggle_play()
@@ -181,6 +208,16 @@ func read_grips(delta):
 	for h in hands:
 		if h.get_is_active() and (h.is_button_pressed("grip_click") or h.get_float("grip")>0.6):
 			gripped.append(h)
+	if shelf_hand:
+		if shelf_hand in gripped:row.drag(shelf_hand.global_position,-shelf_hand.global_basis.z)
+		else:
+			row.drop()
+			shelf_hand=null
+		return
+	if grip_count==0 and gripped.size()==1 and gripped[0]==active_hand and row.visible and row.grab():
+		shelf_hand=active_hand
+		return
+	if deck:return
 	var aim=-gripped[0].global_basis.z.normalized() if gripped else Vector3.FORWARD
 	var gap=gripped[0].global_position.distance_to(gripped[1].global_position) if gripped.size()==2 else 0.0
 	if gripped.size()!=1:pull_target=[]
@@ -206,7 +243,8 @@ func update_cinema():
 	var cinema=ui.player and !ui.controls.visible
 	var texture=ui.player.get_texture() if cinema and ui.projection!=0 else null
 	dome.visible=texture!=null
-	screen.visible=!dome.visible
+	room.visible=!dome.visible
+	screen.visible=!dome.visible and !room.gallery
 	if dome.visible:
 		dome.global_transform=Transform3D(screen.global_basis.orthonormalized(),head.global_position)
 		dome.material_override.set_shader_parameter("movie",texture)
@@ -214,7 +252,7 @@ func update_cinema():
 		dome.material_override.set_shader_parameter("stereo",ui.stereo)
 	elif dome.material_override.get_shader_parameter("movie")!=null:
 		dome.material_override.set_shader_parameter("movie",null)
-	spill.visible=!dome.visible and api.settings.get_value("app","spill",true)
+	spill.visible=!deck and !book_held and !dome.visible and api.settings.get_value("app","spill",true)
 	spill.material_override.set_shader_parameter("stereo",ui.stereo if cinema else 0)
 	screen.material_override.set_shader_parameter("stereo",ui.stereo if cinema else 0)
 	pointer.modulate.a=0 if cinema else 1
@@ -225,10 +263,12 @@ func _process(delta):
 	center_delay+=delta
 	if pending_center and (head.position.length()>0.01 or center_delay>1.5):
 		anchor=head.global_position
+		room.global_position=anchor
 		place(-head.global_basis.z,1.0)
 		pending_center=false
-	read_grips(delta)
-	if grip_count:
+	if book_held:position_book()
+	elif !room.gallery:read_grips(delta)
+	if grip_count or shelf_hand:
 		row_pressed=true
 		pointer.hide()
 		row.reticle.hide()
@@ -245,6 +285,7 @@ func _process(delta):
 	var down=ray!=head and (hand.get_float("trigger")>0.65 or hand.is_button_pressed("trigger_click") or hand.is_button_pressed("select_button"))
 	var stick=hand.get_vector2("primary") if ray!=head else Vector2.ZERO
 	if !down:row_pressed=false
+	if mode_input(ray,down,stick):return
 	if row.visible and !held:
 		row.browse_stick(stick.x)
 		var previous=row.focus_index
@@ -280,3 +321,124 @@ func _process(delta):
 	if down!=held and (!down or pointer.visible):
 		held=down
 		click(MOUSE_BUTTON_LEFT,held)
+
+func choose_room(key):
+	if !key in room.NAMES:return
+	api.save("room",key)
+	room.build(key)
+	if ui.current and ui.current[0]=="Settings":ui.go(ui.current,false,true)
+
+func show_gallery(index):
+	if !ui.queue:return
+	row.dismiss()
+	ui.slideshow=false
+	gallery_index=clampi(index,0,ui.queue.size()-1)
+	room.show_photos(ui.queue,gallery_index)
+	orient_gallery()
+	pointer.hide()
+	screen.hide()
+
+func orient_gallery():
+	var slot=gallery_index-room.start
+	var angle=(slot-(room.frames.size()-1)*0.5)*0.78
+	room.global_transform=Transform3D(screen.global_basis.orthonormalized()*Basis(Vector3.UP,angle),anchor)
+
+func step_gallery(step):
+	var index=clampi(gallery_index+step,0,room.gallery.size()-1)
+	if index<room.start or index>=room.start+room.frames.size():show_gallery(index)
+	else:
+		gallery_index=index
+		orient_gallery()
+
+func close_gallery():
+	room.global_transform=Transform3D(Basis.IDENTITY,anchor)
+	room.build(api.settings.get_value("app","room","Void"))
+	screen.show()
+
+func hold_book():
+	if book_held:
+		restore_panel()
+		return
+	original=screen.global_transform
+	book_held=true
+	var cover=room.block(Vector3(0,0,-0.038),Vector3(3.31,1.91,0.065),"663825",screen)
+	cover.name="Cover"
+	room.block(Vector3(0,0,0.42),Vector3(0.98,0.97,0.28),"dacbb1",cover)
+	ui.set_book_layout(true)
+	position_book()
+
+func flip_leaf(step):
+	if !book_held:return
+	var hinge=Node3D.new()
+	screen.add_child(hinge)
+	hinge.position.z=0.008
+	room.block(Vector3(0.79*step,-0.1,0),Vector3(1.58,1.58,0.008),"f2e7d4",hinge)
+	var tween=hinge.create_tween()
+	tween.tween_property(hinge,"rotation:y",-PI*step,0.32).set_trans(Tween.TRANS_SINE)
+	tween.tween_callback(hinge.queue_free)
+
+func position_book():
+	var left=hands[1]
+	var pose=left.global_transform if left.get_is_active() else head.global_transform
+	var center=pose.origin+pose.basis*Vector3(0.19,0.06,-0.16) if left.get_is_active() else pose.origin+pose.basis*Vector3(0,-0.13,-0.58)
+	place_book(center)
+
+func place_book(center):
+	if center.distance_to(head.global_position)<0.18:return
+	var forward=head.global_position.direction_to(center)
+	if abs(forward.y)>0.98:return
+	screen.global_transform=Transform3D(Basis.looking_at(forward).scaled(Vector3.ONE*0.176),center)
+
+func reopen_deck():
+	if ui.player and ui.playing.get("MediaType")=="Audio" and !deck:open_deck()
+
+func open_deck():
+	if deck:
+		restore_panel()
+		row.dismiss()
+		return
+	original=screen.global_transform
+	deck=true
+	ui.show_mixer(true)
+	var basis=screen.global_basis.orthonormalized()
+	screen.global_transform=Transform3D(basis.scaled(Vector3.ONE*0.32),anchor-basis.z*1.18+basis.y*0.08)
+	if ui.queue:
+		row.update_pose(screen,anchor)
+		row.browse("Now playing",ui.queue,maxi(0,ui.queue.find(ui.playing)))
+		row.selected_id=ui.playing.Id
+		row.rebuild()
+
+func restore_panel():
+	if !book_held and !deck:return
+	if book_held:
+		var cover=screen.get_node_or_null("Cover")
+		if cover:
+			screen.remove_child(cover)
+			cover.queue_free()
+		if ui.current and ui.current[0]=="Read" and is_instance_valid(ui.reader):ui.set_book_layout(false)
+	book_held=false
+	if deck and ui.player:ui.show_mixer(false)
+	deck=false
+	screen.global_transform=original
+	row.update_pose(screen,anchor)
+
+func mode_input(ray,down,stick):
+	if room.gallery:
+		if abs(stick.x)<0.35:stick_ready=true
+		if stick_ready and abs(stick.x)>0.7:
+			step_gallery(int(sign(stick.x)))
+			stick_ready=false
+		if down and !row_pressed:
+			row_pressed=true
+			var hit=room.photo_hit(ray.global_position,-ray.global_basis.z)
+			if hit>=0:
+				var item=room.gallery[hit]
+				close_gallery()
+				ui.go(["Photo",item],false,ui.current[0]=="Photo")
+		return true
+	if book_held:
+		if abs(stick.x)<0.35:stick_ready=true
+		if stick_ready and abs(stick.x)>0.7:
+			ui.turn_page(int(sign(stick.x)))
+			stick_ready=false
+	return false

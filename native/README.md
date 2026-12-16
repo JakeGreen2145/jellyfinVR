@@ -34,13 +34,31 @@ The shelf stays at the same point in the room as you lean. Select several titles
 
 In VR, choose the projection that matches the source (flat, equirectangular 180° or 360°) and packing (2D, side-by-side or top/bottom). The chosen view takes over when controls hide. Squeeze the trigger away from the cards to return to the controls. Projection and packing reset for each new video.
 
+## Using the room
+
+| Feature | Controls |
+| --- | --- |
+| Personal shelf | Grip a card in a pulled-out row, or choose **Save to shelf** on a title. Open **Shelf** in the header. Hold grip over a saved card, aim at its new slot and release. Remove titles from their details page. |
+| Music | Pull an album or track row forward to browse square sleeves. Open an album to see tracks. Trigger a track and choose **Music deck** to bring playback controls closer. Select another sleeve to switch tracks or press B/Y to return to the full player. |
+| Gallery | Choose **Gallery** on a photo or photo listing. Walk within your headset boundary, or flick the stick horizontally to turn to another frame. Trigger a frame to open the photo. B/Y returns to the original view. |
+| Books | Choose **Hold book** in the reader. Move the left controller to place the book. Flick the stick left or right to change spreads. Scroll vertically for longer text. B/Y puts the book down. |
+| Environments | In **Settings** choose Void, Cinema, Living room or Outdoors. Your choice is stored on this device. Immersive video temporarily hides the room. |
+
+The shelf is local to this device, server address and user ID. Saved metadata remains on the device after sign-out. The shelf does not change Jellyfin favorites. Only visible slots can be rearranged in one drag.
+
+## SyncPlay
+
+Use **SyncPlay** in the header to create or join a group. Once connected, the host can select a movie and press Play. Other participants can join during playback. Use the normal pause, resume and seek controls. Select the group name in the player to leave, or go Back to leave and stop playback.
+
+Group playback uses Jellyfin's session WebSocket, server clock and SyncPlay HTTP requests. Each headset renders its own environment. The group shares media and transport state, without avatars or voice chat. Use a directly playable movie available to everyone. Group queue editing, rate changes, transcode selection and synchronized live TV are outside this implementation. A reverse proxy must forward the Jellyfin socket.
+
 ## Media and scope
 
 - Browse server libraries, Continue Watching, Next Up, Continue Listening, recent additions, search, favorites, live channels and recordings. Sort and filter library pages, inspect details, favorite items, and change played status.
 - Movies, TV episodes, music videos, home videos, music, audiobooks, playlists and mixed libraries use Jellyfin streams. Direct playback is the default. The **Transcode** action requests H.264/AAC HLS, subject to server policy. Live TV needs a configured tuner and server-side playback support.
 - Player controls include seeking, volume steps, playback rate, audio and subtitle cycling, automatic next item, and Jellyfin position updates. Play all and Shuffle queue the current page of up to 36 items. Individual tracks and episodes default to auto-next.
 - Photos support previous, next and slideshow. The book reader renders EPUB text in spine order, CBZ images and plain text. Books require download access and have a 128 MiB limit. The reader temporarily stores an archive in app storage and removes it on close. It does not reproduce EPUB layouts, embedded illustrations or DRM. PDF, CBR and other unsupported formats link to Jellyfin Web for download or another reader, which may require separate sign-in.
-- No server administration, DVR scheduling, offline library sync or SyncPlay. Media decoding, particularly high-resolution video on Android, depends on the device. The headset build and stereo modes still require hardware validation.
+- No server administration, DVR scheduling, or offline library sync. Media decoding, particularly high-resolution video on Android, depends on the device. The headset build and stereo modes still require hardware validation.
 
 ## Build on Windows
 
@@ -48,7 +66,13 @@ From PowerShell in the project directory, run `./setup.ps1` once on a clean chec
 
 The native renderer consumes the generated `upstream.gd` checked into the fork. To refresh it after merging Jellyfin changes, run `npm ci` at the repository root with Node 24, then run `node native/sync-ui.cjs`. Check for drift with `node native/sync-ui.cjs --check`. The generator evaluates the fork’s MUI theme factory, home-section constants, resume mappings, chapter artwork constants and English labels. No JavaScript runtime, browser or separately hosted UI is needed to run the client.
 
-Use `./test.ps1 -FFmpeg 'path/to/ffmpeg.exe'` with Node.js and FFmpeg installed. The fixture binds to 127.0.0.1 on port 18341. It generates video and artwork and exercises browsing, favorites, pause, resume, seeking, playback reporting, audio, text, photos and themes. A separate simulated theater test exercises ray projection, trigger input, typing, pulling a shelf, moving and resizing the screen, parallax, title comparisons, projection switching and chapter seeking. The tests write captures and logs under .tools.
+Use `./test.ps1 -FFmpeg 'path/to/ffmpeg.exe'` with Node.js and FFmpeg installed. The fixture binds to 127.0.0.1 on port 18341. It generates video, an audio-only M4A and artwork and exercises browsing, favorites, pause, resume, seeking, playback reporting, audio, text, photos and themes. A separate simulated theater test exercises ray projection, trigger input, typing, pulling a shelf, moving and resizing the screen, parallax, title comparisons, projection switching and chapter seeking. The spaces suite checks personal shelf ordering and isolation, album selection and track changes, gallery hit testing, book placement and pagination, and the four rooms. The tests write captures and logs under .tools.
+
+For a real SyncPlay test, use a disposable Jellyfin account with group permissions and a library containing one directly playable movie longer than 45 seconds. Supply JELLYFIN_TEST_URL, JELLYFIN_TEST_USER and JELLYFIN_TEST_PASSWORD through the process environment. Set JELLYFIN_TEST_GUEST and JELLYFIN_TEST_GUEST_PASSWORD to test a second account, or omit both to use two sessions of the same account. Run the following from native. The test creates two sessions, changes playback state and reports progress on that movie. A successful run prints SYNCPLAY TEST COMPLETED. Check the log for script errors because Godot assertions alone do not set the process exit code.
+
+```powershell
+& .tools/Godot_v4.6.3-stable_win64_console.exe --xr-mode off --max-fps 60 --script tests/syncplay.gd --quit-after 2300
+```
 
 The Windows client was also tested with a separate loopback Jellyfin 10.8.13 instance using generated media. Direct video and HLS played, and the server confirmed favorites, played status and playback stops. Linux was smoke-tested headlessly under Ubuntu WSL. Quick Connect, real tuners, the full range of codecs and actual OpenXR devices were not tested.
 

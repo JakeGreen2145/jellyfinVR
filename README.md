@@ -16,6 +16,8 @@ Grip a cover and pull it toward you. Its Jellyfin row opens in a shallow arc bel
 
 Use one grip away from a cover to move the screen and two to resize it. Equirectangular 180° and 360° video surrounds the viewer. All three modes support mono, side-by-side and top/bottom sources.
 
+Save and arrange a personal shelf, browse album sleeves with a floating music deck, walk around framed photos, or hold a book in your left hand. Choose a cinema, living room, outdoor setting or empty space. SyncPlay lets friends join a screening from their own devices and control the same movie together. See the [room and SyncPlay controls](native/README.md#using-the-room).
+
 ## Build the native apps
 
 See the [native setup guide](native/README.md) for prerequisites, controls and test coverage. On Windows run the following in PowerShell from this checkout.

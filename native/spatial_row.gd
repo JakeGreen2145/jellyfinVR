@@ -22,6 +22,56 @@ var caption
 var reticle
 var caption_text=""
 var selected_id=""
+var personal=false
+var sleeves=false
+var dragging=-1
+var carried
+var drop_index=-1
+
+func open_personal():
+	var saved=ui.saved_shelf()
+	if !saved:
+		ui.toast("Grip a cover on a pulled row or choose Save to shelf.")
+		return
+	browse("My shelf",saved)
+	personal=true
+	set_caption()
+
+func grab():
+	if focus_index<0 or chapter_mode:return false
+	if !personal:
+		ui.shelve(items[focus_index])
+		ui.toast("Saved to shelf")
+		return true
+	dragging=focus_index
+	drop_index=focus_index
+	for tile in cards:
+		if tile.get_meta("index")==dragging:
+			carried=tile
+			break
+	set_caption()
+	return true
+
+func drag(origin,direction):
+	if dragging<0:return
+	var local=to_local(origin+direction*RADIUS)
+	var angle=atan2(local.x,-local.z)
+	var slot=clampi(roundi(angle/STEP+(cards.size()-1)*0.5),0,cards.size()-1)
+	drop_index=cards[slot].get_meta("index")
+	carried.rotation.y=-angle
+	carried.position=-carried.basis.z*(RADIUS-0.18)
+	carried.position.y=clampf(local.y,-0.14,0.25)
+	set_caption()
+
+func drop():
+	if dragging<0:return
+	var item=items.pop_at(dragging)
+	items.insert(drop_index,item)
+	ui.store_shelf(items)
+	dragging=-1
+	carried=null
+	rebuild()
+
 
 func clear_cards():
 	for card in cards:
@@ -32,6 +82,10 @@ func clear_cards():
 
 func dismiss():
 	visible=false
+	personal=false
+	sleeves=false
+	dragging=-1
+	carried=null
 	clear_cards()
 	items=[]
 	chapter_mode=false
@@ -67,6 +121,7 @@ func browse(title,entries,start=-1):
 	dismiss()
 	if entries.is_empty():return
 	items=entries
+	sleeves=items.all(func(it):return it.Type in ["Audio","MusicAlbum"])
 	caption_text=title
 	center_index=start if start>=0 else mini(HALF_WINDOW,items.size()/2)
 	rebuild()
@@ -127,17 +182,23 @@ func rebuild():
 		var angle=(slot-(count-1)*0.5)*STEP
 		var tile=MeshInstance3D.new()
 		tile.mesh=QuadMesh.new()
-		tile.mesh.size=Vector2(WIDTH,HEIGHT)
+		tile.mesh.size=Vector2(WIDTH,WIDTH if sleeves else HEIGHT)
 		tile.rotation.y=-angle
 		tile.position=-tile.basis.z*RADIUS
 		tile.set_meta("index",index)
 		add_child(tile)
 		cards.append(tile)
 		paint(tile,index)
-	caption.position=Vector3(0,-0.192,-RADIUS)
+	caption.position=Vector3(0,-0.25 if sleeves else -0.192,-RADIUS)
 	set_caption()
 
 func set_caption():
+	if dragging>=0:
+		caption.text="Release at position %d"%(drop_index+1)
+		return
+	if personal:
+		caption.text="My shelf   ·   Grip to arrange   ·   Trigger to open"
+		return
 	var idx=focus_index if focus_index>=0 else (current_chapter if chapter_mode else center_index)
 	if selected_id and focus_index<0:
 		for i in items.size():
@@ -147,7 +208,7 @@ func set_caption():
 func paint(tile,index):
 	var entry=items[index]
 	var vp=SubViewport.new()
-	vp.size=Vector2i(480,342)
+	vp.size=Vector2i(480,480 if sleeves else 342)
 	vp.disable_3d=true
 	vp.render_target_update_mode=SubViewport.UPDATE_ONCE
 	tile.add_child(vp)
@@ -155,6 +216,19 @@ func paint(tile,index):
 	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_texture=vp.get_texture()
 	tile.material_override=mat
+	if sleeves:
+		var jacket=ui.box(vp,0,0,480,480,ui.surface)
+		var artwork=ui.pic(jacket,6,6,468,468)
+		artwork.set_meta("redraw_once",true)
+		ui.api.art(artwork,entry,512)
+		ui.box(jacket,6,380,468,94,Color(0,0,0,0.84))
+		ui.label(jacket,entry.Name,23,385,430,45,29,Color.WHITE,true)
+		ui.label(jacket,ui.subtitle(entry),23,430,330,37,22,Color.LIGHT_GRAY)
+		tile.set_meta("frame",jacket)
+		tile.set_meta("viewport",vp)
+		tile.set_meta("badge",ui.label(jacket,"",331,430,135,37,20,ui.accent,true))
+		highlight(tile)
+		return
 	var frame=ui.box(vp,0,0,480,342,ui.surface)
 	var bg=ui.box(frame,5,5,470,332,ui.bg)
 	var image=ui.pic(bg,0,0,470,232)
@@ -213,7 +287,7 @@ func point(origin,direction,delta):
 		var desired=RADIUS-(0.062 if index==focus_index else 0.0)
 		tile.position=-tile.basis.z*lerpf(tile.position.length(),desired,1-exp(-16*delta))
 		var hit=Plane(Vector3.BACK,0).intersects_ray(tile.to_local(origin),tile.global_basis.inverse()*direction)
-		if hit==null or abs(hit.x)>WIDTH*0.5 or abs(hit.y)>HEIGHT*0.5:continue
+		if hit==null or abs(hit.x)>WIDTH*0.5 or abs(hit.y)>(WIDTH if sleeves else HEIGHT)*0.5:continue
 		var distance=tile.to_global(hit).distance_to(origin)
 		if distance<nearest:
 			nearest=distance
@@ -231,9 +305,13 @@ func select_focused():
 	var item=items[focus_index]
 	if chapter_mode:
 		if ui.player==chapter_player and chapter_player.is_seekable():
-			chapter_player.set_time(item.ms,false)
+			ui.seek_ms(item.ms)
 			ui.last_report=10
 		dismiss()
+		return
+	if sleeves and item.Type=="Audio":
+		ui.queue=items.filter(func(it):return it.Type=="Audio")
+		ui.go(["Player",item,0],false,ui.current[0]=="Player")
 		return
 	selected_id=item.Id
 	set_caption()

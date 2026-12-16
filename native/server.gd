@@ -26,7 +26,7 @@ func save(key,value):
 	if persist:settings.save("user://preferences.cfg")
 
 func auth():
-	var value = 'MediaBrowser Client="Jellyfin VR", Device="%s", DeviceId="%s", Version="0.3.0"' % [OS.get_name(),device]
+	var value = 'MediaBrowser Client="Jellyfin VR", Device="%s", DeviceId="%s", Version="0.4.0"' % [OS.get_name(),device]
 	if token: value += ', Token="%s"' % token
 	return "Authorization: " + value
 
@@ -121,6 +121,7 @@ func art(target,item,width,kind="Primary"):
 func request_art(target,path):
 	if images.has(path):
 		target.texture=images[path]
+		if target.has_meta("on_art"):target.get_meta("on_art").call(target.texture)
 		return
 	pending.append([weakref(target),path])
 	pump()
@@ -138,6 +139,7 @@ func fetch_image(job):
 		var img=Image.new()
 		if img.load_jpg_from_buffer(bytes)==OK:
 			target.texture=ImageTexture.create_from_image(img)
+			if target.has_meta("on_art"):target.get_meta("on_art").call(target.texture)
 			if target.has_meta("redraw_once") and target.is_inside_tree():
 				target.get_viewport().render_target_update_mode=SubViewport.UPDATE_ONCE
 			if images.size()>=60: images.erase(images.keys()[0])

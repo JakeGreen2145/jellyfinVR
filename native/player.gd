@@ -1,12 +1,54 @@
 extends "res://widgets.gd"
 
+var party=preload("res://syncplay.gd").new()
+var party_badge
 var auto_next=false
+
+func refresh_party():
+	if is_instance_valid(party_badge):
+		party_badge.visible=!party.group.is_empty()
+		party_badge.text=party.title+"  ·  "+str(party.participants.size())+"  ·  Leave"
+
+func leave_party():
+	party.leave()
+	toast("Left SyncPlay")
+
+func seek_ms(ms):
+	if party.group and player:party.post("Seek",{"PositionTicks":maxi(0,int(ms))*10000})
+	elif player and player.is_seekable():player.set_time(int(ms),false)
+
 var queue=[]
 var player
 var playing={}
 var controls
 var timeline
 var timestamp
+var mixer
+var mixer_pause
+
+func show_mixer(enable):
+	if is_instance_valid(mixer):mixer.queue_free()
+	if !enable:
+		controls.show()
+		return
+	controls.hide()
+	mixer=box(page,0,0,1600,900,bg)
+	ui_mixer_contents()
+
+func ui_mixer_contents():
+	var art=pic(mixer,62,62,596,596)
+	api.art(art,playing,720)
+	label(mixer,"NOW PLAYING",739,86,750,66,37,accent,true)
+	label(mixer,playing.Name,731,165,815,178,70,ink,true,true)
+	label(mixer,", ".join(playing.get("Artists",[])),737,352,760,85,44,muted)
+	button(mixer,"Previous",735,500,230,130,advance.bind(-1),false,false,38)
+	mixer_pause=button(mixer,"Pause",978,500,302,130,toggle_play,true,false,46)
+	button(mixer,"Next",1294,500,222,130,advance.bind(1),false,false,38)
+	button(mixer,"Full player",62,713,392,122,func():emit_signal("deck_requested"),false,false,37)
+	button(mixer,"Volume",471,713,334,122,volume,false,false,37)
+	button(mixer,"−10 s",821,713,310,122,jump.bind(-10000),false,false,37)
+	button(mixer,"+30 s",1147,713,369,122,jump.bind(30000),false,false,37)
+
 var pause_button
 var last_report=0.0
 var idle=0.0
@@ -22,6 +64,18 @@ var archive
 var pages=[]
 var page_number=0
 var reader
+signal leaf_turned(step)
+var handheld=false
+var leaf
+var binding
+var hold_button
+
+func set_book_layout(enabled):
+	handheld=enabled
+	if is_instance_valid(hold_button):hold_button.text="Put down" if enabled else "Hold book"
+	page.add_theme_stylebox_override("panel",style(Color("eee4cf") if enabled else bg,0))
+	turn_page(0)
+
 var page_counter
 var slideshow=false
 var slide_timer=0.0
@@ -63,12 +117,16 @@ func play_item(item,ticks,convert=false):
 	auto_btn.name="Auto"
 	if vr and !live:
 		button(controls,"Chapters",629,15,200,59,func():emit_signal("chapters_requested"))
+	if vr and audio:
+		button(controls,"Music deck",1090,15,215,59,func():emit_signal("deck_requested"))
 	if vr and !audio:
 		var mode=button(controls,"2D",1090,15,215,59,cycle_stereo)
 		mode.name="Stereo"
 		var lens=button(controls,"Flat screen",47,107,234,62,cycle_projection)
 		lens.name="Projection"
 	button(controls,"Hide controls",1325,15,228,59,hide_controls)
+	party_badge=button(controls,"",1040,107,510,62,leave_party)
+	refresh_party()
 	box(controls,0,705,1600,195,Color(0,0,0,0.87))
 	timeline=put(controls,HSlider.new(),52,727,1220,42)
 	timeline.mouse_filter=MOUSE_FILTER_STOP
@@ -111,6 +169,10 @@ func play_item(item,ticks,convert=false):
 	if !media:
 		on_error(g)
 		return
+	# The bundled VLC MP4 demuxer can deliver an entire audio-only M4A to
+	# the audio callbacks before the playback clock advances. Let avformat
+	# pace audio, with automatic detection for formats it cannot open.
+	if audio:media.add_option(":demux=avformat,any")
 	resume_ms=int(ticks/10000.0)
 	if !transcode:
 		for stream in item.get("MediaStreams",[]):
@@ -131,6 +193,7 @@ func on_playing(g,status):
 		started=true
 		if resume_ms>0:player.set_time(resume_ms,false)
 		report("")
+		if party.group:party.ready_to_play(resume_ms)
 	pause_button.text="Pause"
 
 func on_error(g):
@@ -143,6 +206,7 @@ func on_end(g):
 	if !auto_next or !advance(1,true):back()
 
 func advance(delta,automatic=false):
+	if party.group and player:return false
 	for i in queue.size():
 		if queue[i].Id!=playing.Id:continue
 		if i+delta<0 or i+delta>=queue.size():break
@@ -190,6 +254,9 @@ func stop_media():
 	playing={}
 
 func toggle_play():
+	if party.group and player:
+		party.post("Pause" if player.is_playing() else "Unpause")
+		return
 	if player:
 		var pause=player.is_playing()
 		player.set_pause(pause)
@@ -199,10 +266,10 @@ func toggle_play():
 		last_report=10
 
 func seek(value):
-	if player and player.is_seekable():player.set_position(value/1000.0,false)
+	if player and player.is_seekable():seek_ms(player.get_length()*value/1000.0)
 
 func jump(ms):
-	if player and player.is_seekable():player.jump_time(ms)
+	if player and player.is_seekable():seek_ms(player.get_time()+ms)
 
 func track(kind):
 	if !player:return
@@ -223,6 +290,7 @@ func track(kind):
 	toast(choice.get_name()+"  "+choice.get_language())
 
 func speed():
+	if party.group:return
 	if !player:return
 	var rate=player.get_rate()+0.25
 	if rate>2:rate=0.5
@@ -238,7 +306,7 @@ func volume():
 
 func _input(event):
 	if event.is_action_pressed("ui_cancel"): back()
-	if !player:return
+	if !player or is_instance_valid(mixer):return
 	if (event is InputEventMouseButton and event.pressed) or (event is InputEventMouseMotion and event.relative.length()>(14 if vr else 3) and (!vr or projection==0)):
 		idle=0
 		controls.show()
@@ -261,9 +329,12 @@ func _process(delta):
 	if started and last_report>10:
 		last_report=0
 		report("/Progress")
+	if is_instance_valid(mixer_pause):
+		mixer_pause.text="Pause" if player.is_playing() else "Play"
 	if controls.visible:
-		timestamp.text=duration(player.get_time()/1000.0)+"  /  "+duration(player.get_length()/1000.0)
-		if !Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): timeline.set_value_no_signal(player.get_position()*1000)
+		var time_ms=party.expected_ms if party.group and !party.running else player.get_time()
+		timestamp.text=duration(time_ms/1000.0)+"  /  "+duration(player.get_length()/1000.0)
+		if !Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): timeline.set_value_no_signal(time_ms*1000.0/maxi(1,player.get_length()))
 
 func photo(item):
 	playing=item
@@ -271,7 +342,8 @@ func photo(item):
 	box(page,0,0,1600,900,Color.BLACK)
 	api.art(pic(page,0,0,1600,805,true),item,1920)
 	button(page,"‹ Back",32,815,145,62,back)
-	label(page,item.Name,206,815,750,62,26,Color.WHITE,true)
+	label(page,item.Name,206,815,510,62,26,Color.WHITE,true)
+	if vr:button(page,"Gallery",730,815,208,62,func():emit_signal("gallery_requested",maxi(0,queue.find(item))))
 	button(page,"Previous",965,815,166,62,advance.bind(-1))
 	button(page,"Stop" if slideshow else "Slideshow",1146,815,205,62,toggle_slides,true)
 	button(page,"Next",1366,815,168,62,advance.bind(1))
@@ -284,6 +356,7 @@ func photo_refresh():
 	go(["Photo",playing],false,true)
 
 func close_book():
+	handheld=false
 	if archive:
 		archive.close()
 		archive=null
@@ -295,6 +368,7 @@ func read_book(item):
 	button(page,"‹ Back",35,18,143,62,back)
 	label(page,item.Name,203,18,875,62,26,ink,true)
 	button(page,"Previous",1100,18,171,62,turn_page.bind(-1))
+	if vr:hold_button=button(page,"Hold book",852,18,212,62,func():emit_signal("hold_requested"))
 	page_counter=label(page,"",1280,18,141,62,21,muted)
 	page_counter.horizontal_alignment=1
 	button(page,"Next",1430,18,131,62,turn_page.bind(1))
@@ -329,7 +403,14 @@ func read_book(item):
 			else:
 				if !pages:pages=pictures
 				pages.sort_custom(func(a,b):return a.naturalnocasecmp_to(b)<0)
-	elif str(item.get("Container","")).to_lower() in ["txt","text"]:pages=[bytes.get_string_from_utf8()]
+	elif str(item.get("Container","")).to_lower() in ["txt","text"]:
+		var contents=bytes.get_string_from_utf8()
+		while contents.length()>980:
+			var cut=contents.rfind(" ",980)
+			if cut<480:cut=980
+			pages.append(contents.left(cut))
+			contents=contents.substr(cut)
+		if contents:pages.append(contents)
 	if !pages:
 		book_fallback(message,item)
 		return
@@ -366,11 +447,15 @@ func epub_spine():
 
 func turn_page(step):
 	if !pages:return
+	var old_index=page_number
 	page_number=clampi(page_number+step,0,pages.size()-1)
+	if handheld and old_index!=page_number:leaf_turned.emit(step)
 	api.settings.set_value("books",playing.Id,page_number)
 	if api.persist:api.settings.save("user://preferences.cfg")
 	page_counter.text="%d / %d"%[page_number+1,pages.size()]
 	if is_instance_valid(reader):reader.queue_free()
+	if is_instance_valid(leaf):leaf.queue_free()
+	if is_instance_valid(binding):binding.queue_free()
 	var path=pages[page_number]
 	var text=path
 	if archive:
@@ -385,13 +470,25 @@ func turn_page(step):
 		var tags=RegEx.new()
 		tags.compile("(?is)<(head|script|style)\\b.*?</\\1>|<[^>]*>")
 		text=tags.sub(bytes.get_string_from_utf8().replace("</p>","\n\n"),"",true).xml_unescape().strip_edges()
-	reader=label(body,text,175,20,1250,740,29,ink)
+	if handheld:
+		var mid=text.length()/2
+		var split=text.find(" ",mid)
+		if split<0:split=mid
+		leaf=label(body,text.substr(split).strip_edges(),859,20,656,740,32,Color("31291f"))
+		leaf.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		leaf.clip_text=false
+		leaf.text_overrun_behavior=TextServer.OVERRUN_NO_TRIMMING
+		leaf.vertical_alignment=VERTICAL_ALIGNMENT_TOP
+		text=text.left(split)
+		binding=box(body,794,0,8,805,Color("caba9f"))
+		reader=label(body,text,74,20,660,740,32,Color("31291f"))
+	else:reader=label(body,text,175,20,1250,740,29,ink)
 	reader.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	reader.clip_text=false
 	reader.text_overrun_behavior=TextServer.OVERRUN_NO_TRIMMING
 	reader.vertical_alignment=VERTICAL_ALIGNMENT_TOP
 	await get_tree().process_frame
 	if is_instance_valid(reader) and is_instance_valid(scroller):
-		body.custom_minimum_size.y=reader.get_minimum_size().y+120
+		body.custom_minimum_size.y=maxf(reader.get_minimum_size().y,leaf.get_minimum_size().y if is_instance_valid(leaf) else 0)+120
 		scroll_position.y=0
 		scroller.scroll_vertical=0

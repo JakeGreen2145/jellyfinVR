@@ -10,9 +10,10 @@ const server=http.createServer((req,res)=>{
  if(path==='/Items/book/Download')return res.end('Chapter one. '.repeat(100))
  if(path.includes('/Images/')){res.setHeader('Content-Type','image/jpeg');return res.end(fs.readFileSync('.tools/test.jpg'))}
  if(path.includes('/stream')){
-  const b=fs.readFileSync('.tools/test.mp4')
+  const audio=path.startsWith('/Audio/')
+  const b=fs.readFileSync(audio?'.tools/test.m4a':'.tools/test.mp4')
   let from=Number((req.headers.range||'').match(/bytes=(\d+)/)?.[1]||0)
-  res.setHeader('Accept-Ranges','bytes');res.setHeader('Content-Type','video/mp4')
+  res.setHeader('Accept-Ranges','bytes');res.setHeader('Content-Type',audio?'audio/mp4':'video/mp4')
   if(req.headers.range){res.statusCode=206;res.setHeader('Content-Range', 'bytes '+from+'-'+(b.length-1)+'/'+b.length)}
   return res.end(b.subarray(from))
  }
