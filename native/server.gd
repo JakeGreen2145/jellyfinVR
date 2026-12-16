@@ -26,7 +26,7 @@ func save(key,value):
 	if persist:settings.save("user://preferences.cfg")
 
 func auth():
-	var value = 'MediaBrowser Client="Jellyfin VR", Device="%s", DeviceId="%s", Version="0.1.0"' % [OS.get_name(),device]
+	var value = 'MediaBrowser Client="Jellyfin VR", Device="%s", DeviceId="%s", Version="0.2.0"' % [OS.get_name(),device]
 	if token: value += ', Token="%s"' % token
 	return "Authorization: " + value
 

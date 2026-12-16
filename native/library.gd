@@ -155,17 +155,17 @@ func nav(active):
 	box(page,0,92,1600,1,Color(muted,0.14))
 
 func settings():
-	label(page,"Settings",72,132,900,76,46,ink,true)
-	label(page,"Theme",72,242,500,48,29,ink,true)
+	label(page,"Settings",72,109,900,65,41,ink,true)
+	label(page,"Theme",72,182,500,46,28,ink,true)
 	var i=0
 	for key in PALETTES:
-		var tile=button(page,"",72+i*290,310,267,135,apply_theme.bind(key))
-		box(tile,6,6,255,123,Color(PALETTES[key][0]),9)
-		box(tile,26,28,40,40,Color(PALETTES[key][2]),20)
-		label(tile,key,26,77,220,40,24,Color(PALETTES[key][3]),true)
-		if bg==Color(PALETTES[key][0]): tile.add_theme_stylebox_override("normal",style(accent,12))
+		var tile=button(page,"",72+(i%5)*290,243+(i/5)*109,267,98,apply_theme.bind(key))
+		box(tile,6,6,255,86,Color(PALETTES[key][0]),9)
+		box(tile,17,34,30,30,Color(PALETTES[key][2]),15)
+		label(tile,key,57,9,200,80,21,Color(PALETTES[key][3]),true,true)
+		if bg==Color(PALETTES[key][0]):tile.add_theme_stylebox_override("normal",style(accent,12))
 		i+=1
-	label(page,"Screen distance",72,485,540,48,29,ink,true)
+	label(page,"Screen distance",72,476,540,48,29,ink,true)
 	for j in 3:
 		var distance=[1.8,2.3,3.0][j]
 		button(page,["Near","Standard","Far"][j],72+j*222,550,206,65,set_distance.bind(distance),api.settings.get_value("app","distance",2.3)==distance)
@@ -184,6 +184,18 @@ func set_distance(d):
 	center_requested.emit()
 	go(current,false,true)
 
+# Follow the fork's TV layout rules, including the legacy "folders" preference.
+func home_sections(prefs):
+	var sections=[]
+	for index in Upstream.HOME.size():
+		var key=prefs.get("homesection"+str(index))
+		if !key:key=Upstream.HOME[index]
+		if key=="folders":key=Upstream.HOME[0]
+		sections.append(key)
+	if !"smalllibrarytiles" in sections and !"librarybuttons" in sections:
+		sections.push_front("smalllibrarytiles")
+	return sections
+
 func home():
 	scroll_area(94)
 	var g=generation
@@ -194,16 +206,35 @@ func home():
 		loading.text=api.error
 		button(body,"Retry",64,148,230,66,go.bind(["Home"],true),true)
 		return
+	if !views.Items:
+		loading.text="No libraries available for this account."
+		return
+	var settings_result=await api.query("/DisplayPreferences/usersettings?client=emby")
+	if g!=generation:return
+	var prefs=settings_result.get("CustomPrefs",{}) if settings_result is Dictionary else {}
 	loading.queue_free()
 	var y=24
-	if views.Items: y=shelf("My Media",views.Items,y,true)
-	else: label(body,"No libraries available for this account.",64,32,1200,62,32,muted)
-	for pair in [["Continue Watching","/UserItems/Resume?mediaTypes=Video&limit=16"],["Next Up","/Shows/NextUp?limit=16"],["Continue Listening","/UserItems/Resume?mediaTypes=Audio&limit=16"],["Latest Media","/Items/Latest?limit=24&fields=Overview"]]:
-		var result=await api.query(pair[1])
+	var sources={
+		"resume":["ContinueWatching","/UserItems/Resume?mediaTypes=Video&limit=16"],
+		"resumeaudio":["HeaderContinueListening","/UserItems/Resume?mediaTypes=Audio&limit=16"],
+		"resumebook":["HeaderContinueReading","/UserItems/Resume?mediaTypes=Book&limit=16"],
+		"nextup":["NextUp","/Shows/NextUp?limit=16"],
+		"latestmedia":["HeaderLatestMedia","/Items/Latest?limit=24&fields=Overview"],
+		"livetv":["HeaderOnNow","/LiveTv/Channels?addCurrentProgram=true&limit=16"],
+		"activerecordings":["HeaderActiveRecordings","/LiveTv/Recordings?isRecording=true&limit=16"]
+	}
+	for section in home_sections(prefs if prefs is Dictionary else {}):
+		if section in ["smalllibrarytiles","librarybuttons"]:
+			y=shelf(Upstream.LABELS.HeaderMyMedia,views.Items,y,true)
+			continue
+		if !sources.has(section):continue
+		if section in ["livetv","activerecordings"] and !views.Items.any(func(v):return v.get("CollectionType")=="livetv"):continue
+		var source=sources[section]
+		var result=await api.query(source[1])
 		if g!=generation:return
 		if result:
-			var items=result if result is Array else result.Items
-			if items: y=shelf(pair[0],items,y,false,pair[0]=="Latest Media")
+			var items=result if result is Array else result.get("Items",[])
+			if items:y=shelf(Upstream.LABELS[source[0]],items,y,false,section in ["latestmedia","resumebook"])
 
 func shelf(title,items,y,library=false,poster=false):
 	label(body,title,62,y,1130,55,31,ink,true)

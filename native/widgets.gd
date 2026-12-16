@@ -1,12 +1,7 @@
 extends Control
 
-const PALETTES={
-	"Dark":["101116","20222b","00a4dc","f7f8fc","acb1c3","aa5cc3"],
-	"Midnight":["060e1f","13233f","36bdfa","eef7ff","9db4d6","745ee5"],
-	"Purple":["181020","30213f","b773ec","fff8ff","c9b6de","768eff"],
-	"Black":["000000","191919","00a4dc","ffffff","bbbbbb","aa5cc3"],
-	"Light":["eef2f7","ffffff","0078a8","141927","526079","9438bd"]
-}
+const Upstream = preload("res://upstream.gd")
+const PALETTES = Upstream.PALETTES
 var bg:Color
 var surface:Color
 var accent:Color
@@ -27,9 +22,10 @@ var notice
 var scroll_position=Vector2.ZERO
 
 func palette(name):
-	var p=PALETTES[name]
+	var p=PALETTES.get(name,PALETTES.Dark)
 	bg=Color(p[0])
 	surface=Color(p[1])
+	if bg==surface:surface=bg.lightened(0.1)
 	accent=Color(p[2])
 	ink=Color(p[3])
 	muted=Color(p[4])

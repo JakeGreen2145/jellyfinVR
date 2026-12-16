@@ -1,19 +1,27 @@
 # Jellyfin VR
 
-An independent fork of [Jellyfin Web](https://github.com/jellyfin/jellyfin-web) for headsets. The main client uses Jellyfin Web's own sign-in, libraries, themes, settings, players and server integration. Changes for headsets are isolated in the [theater module](src/components/playback/vrTheater.js), the layout manager and playback controls.
+Installable OpenXR client for Windows x64, Linux x64 and Android ARM64. The app runs on the device, connects directly to your Jellyfin server and uses libVLC for playback. No browser or web deployment is required.
 
-## Try the web client
+| Platform | Native package | Install |
+| --- | --- | --- |
+| Windows | `JellyfinVR-Setup-x64.exe` | Run the per-user installer, then open Jellyfin VR from Start. |
+| Debian / Ubuntu | `JellyfinVR-amd64.deb` | `sudo apt install ./JellyfinVR-amd64.deb` |
+| Android VR | `JellyfinVR-arm64.apk` | Sideload with `adb install -r JellyfinVR-arm64.apk` on an authorized headset. |
 
-1. Use Node 24 and npm 11 or later. Run `npm ci` and `npm run build:production`.
-2. Serve the contents of `dist/` over HTTPS and connect to your Jellyfin server. Ensure the server allows the web client's origin. Avoid HTTP media on an HTTPS page.
-3. Open `/?vr=1` to use the TV layout for this launch. Oculus Browser, Pico Browser and Wolvic select it automatically. Use `/?vr=0` to restore normal layout detection. Neither switch changes saved display settings.
-4. Start a video in the local HTML player. On browsers with immersive WebXR support, choose **Enter VR theater** next to fullscreen. Select to pause or resume, and squeeze to return to the player. The screen anchors to the viewing direction at entry. Jellyfin's 3D metadata selects side-by-side or top/bottom packing.
+The Windows installer is unsigned. The APK is development-signed. Physical headset validation is pending.
 
-Browsing and player settings stay in the headset browser panel. The immersive session presents the video texture. HTML overlays and separately rendered captions stay in the panel, so use burned-in subtitles when necessary. Protected streams and sources without CORS permission may prevent texture uploads. Physical headset validation is pending.
+## Build the native apps
 
-## Native builds
+See the [native setup guide](native/README.md) for prerequisites, controls and test coverage. On Windows run the following in PowerShell from this checkout.
 
-The [standalone OpenXR client](native/README.md) has Windows, Linux and Android build scripts. It retains the original Godot interface and does not yet embed the web client. Its build output is under `native/dist/`, separate from the web bundle.
+```powershell
+cd native
+./setup.ps1
+./build.ps1
+./installers.ps1
+```
+
+The packages are written to `native/dist/`. Godot renders the app and handles OpenXR. The [UI generator](native/sync-ui.cjs) imports Jellyfin Web's theme palettes, home section defaults and text from this fork. The native home screen also reads the user's Jellyfin section preferences. The rest of the UI is implemented in native controls. Upstream React views and plugins do not automatically run in the native app.
 
 ## Keeping up with upstream
 
@@ -27,13 +35,21 @@ git push origin master
 git switch vr
 git merge master
 npm ci
-npm test -- src/components/playback/vrTheater.test.js
-npm run build:production
+node native/sync-ui.cjs
+node native/sync-ui.cjs --check
+cd native
+./test.ps1
+./build.ps1
+./installers.ps1
 ```
 
 For a contribution to Jellyfin Web, start a topic branch at `upstream/master` and cherry-pick only the relevant web changes. Keep native packaging and fork documentation separate.
 
 ---
+
+## Upstream Jellyfin Web documentation
+
+The following instructions refer to the upstream browser client. Use the native guide above for VR.
 
 <h1 align="center">Jellyfin Web</h1>
 <h3 align="center">Part of the <a href="https://jellyfin.org">Jellyfin Project</a></h3>

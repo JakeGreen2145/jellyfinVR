@@ -18,6 +18,13 @@ func run():
 	api.persist=false
 	api.base=""
 	api.username=""
+	assert(ui.home_sections({})==ui.Upstream.HOME)
+	assert(ui.home_sections({"homesection0":"nextup"}).slice(0,2)==["smalllibrarytiles","nextup"])
+	assert(ui.home_sections({"homesection0":"folders"})[0]=="smalllibrarytiles")
+	for name in ui.PALETTES:
+		ui.palette(name)
+		assert(ui.ink!=ui.bg)
+	ui.palette("Dark")
 	await snap("login")
 	ui.vr=true
 	ui.show_keys(ui.page.get_children().filter(func(c):return c is LineEdit)[0])
