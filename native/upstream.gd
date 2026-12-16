@@ -81,10 +81,25 @@ const PALETTES = {
 		"#74c7ec"
 	]
 }
+const RESUME = {
+	"resume": {
+		"label": "HeaderContinueWatching",
+		"mediaType": "Video"
+	},
+	"resumeaudio": {
+		"label": "HeaderContinueListening",
+		"mediaType": "Audio"
+	},
+	"resumebook": {
+		"label": "HeaderContinueReading",
+		"mediaType": "Book"
+	}
+}
+const CHAPTER = {"imageType":"Chapter","imageWidth":400,"squareMaxAspect":1.2}
 const HOME = ["smalllibrarytiles","resume","resumeaudio","resumebook","livetv","nextup","latestmedia","none","none","none"]
 const LABELS = {
 	"HeaderMyMedia": "My Media",
-	"ContinueWatching": "Continue watching",
+	"HeaderContinueWatching": "Continue Watching",
 	"HeaderContinueListening": "Continue Listening",
 	"HeaderContinueReading": "Continue Reading",
 	"NextUp": "Next Up",

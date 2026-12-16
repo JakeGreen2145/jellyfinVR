@@ -1,6 +1,9 @@
 extends "res://player.gd"
 
 signal center_requested
+signal row_requested(title,entries)
+signal chapters_requested
+signal page_changed
 var history=[]
 var current=[]
 var query_text=""
@@ -20,6 +23,7 @@ func start(is_vr):
 
 func sign_in():
 	reset()
+	page_changed.emit()
 	var shader=ShaderMaterial.new()
 	shader.shader=preload("res://aurora.gdshader")
 	shader.set_shader_parameter("base",bg)
@@ -126,6 +130,7 @@ func go(dest,root=false,replace=false):
 	if dest[0]!="Read":close_book()
 	current=dest
 	reset()
+	page_changed.emit()
 	match dest[0]:
 		"Player": play_item(dest[1],dest[2],dest.size()>3)
 		"Read": read_book(dest[1])
@@ -170,13 +175,20 @@ func settings():
 		var distance=[1.8,2.3,3.0][j]
 		button(page,["Near","Standard","Far"][j],72+j*222,550,206,65,set_distance.bind(distance),api.settings.get_value("app","distance",2.3)==distance)
 	button(page,"Recenter screen",786,550,273,65,func():center_requested.emit())
-	label(page,"Trigger to select   ·   Stick to scroll   ·   B / Y to return   ·   Grip to recenter",72,649,1450,60,24,muted)
+	if vr:
+		var light=api.settings.get_value("app","spill",true)
+		button(page,"Room light: On" if light else "Room light: Off",1090,550,333,65,toggle_spill)
+	label(page,"Grip to move   ·   Two grips to resize   ·   Tap grip to recenter   ·   Click stick for chapters",72,649,1450,60,24,muted)
 	label(page,api.username+"   ·   "+api.base,72,754,1040,70,24,ink,true)
 	button(page,"Sign out",1250,754,256,70,logout)
 
 func apply_theme(key):
 	api.save("theme",key)
 	palette(key)
+	go(current,false,true)
+
+func toggle_spill():
+	api.save("spill",!api.settings.get_value("app","spill",true))
 	go(current,false,true)
 
 func set_distance(d):
@@ -215,14 +227,14 @@ func home():
 	loading.queue_free()
 	var y=24
 	var sources={
-		"resume":["ContinueWatching","/UserItems/Resume?mediaTypes=Video&limit=16"],
-		"resumeaudio":["HeaderContinueListening","/UserItems/Resume?mediaTypes=Audio&limit=16"],
-		"resumebook":["HeaderContinueReading","/UserItems/Resume?mediaTypes=Book&limit=16"],
 		"nextup":["NextUp","/Shows/NextUp?limit=16"],
 		"latestmedia":["HeaderLatestMedia","/Items/Latest?limit=24&fields=Overview"],
 		"livetv":["HeaderOnNow","/LiveTv/Channels?addCurrentProgram=true&limit=16"],
 		"activerecordings":["HeaderActiveRecordings","/LiveTv/Recordings?isRecording=true&limit=16"]
 	}
+	for key in Upstream.RESUME:
+		var row=Upstream.RESUME[key]
+		sources[key]=[row.label,"/UserItems/Resume?mediaTypes="+row.mediaType+"&limit=16"]
 	for section in home_sections(prefs if prefs is Dictionary else {}):
 		if section in ["smalllibrarytiles","librarybuttons"]:
 			y=shelf(Upstream.LABELS.HeaderMyMedia,views.Items,y,true)
@@ -237,7 +249,8 @@ func home():
 			if items:y=shelf(Upstream.LABELS[source[0]],items,y,false,section in ["latestmedia","resumebook"])
 
 func shelf(title,items,y,library=false,poster=false):
-	label(body,title,62,y,1130,55,31,ink,true)
+	label(body,title,62,y,1040,55,31,ink,true)
+	if vr:button(body,"Pull closer",1150,y,222,52,row_requested.emit.bind(title,items))
 	var rail=put(body,ScrollContainer.new(),50,y+64,1500,326 if poster else (185 if library else 243))
 	rail.mouse_filter=MOUSE_FILTER_STOP
 	rail.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -245,7 +258,7 @@ func shelf(title,items,y,library=false,poster=false):
 	rail.add_child(row)
 	var width=237 if poster else 371
 	row.custom_minimum_size=Vector2(items.size()*width,rail.size.y-12)
-	for i in items.size(): card(row,items[i],i*width+7,6,width-20,library,poster,items)
+	for i in items.size(): card(row,items[i],i*width+7,6,width-20,library,poster,items,title)
 	button(body,"‹",1404,y,62,52,slide.bind(rail,-width*3),false,true,36)
 	button(body,"›",1480,y,62,52,slide.bind(rail,width*3),false,true,36)
 	y+=rail.size.y+83
@@ -255,9 +268,10 @@ func shelf(title,items,y,library=false,poster=false):
 func slide(rail,dx):
 	create_tween().tween_property(rail,"scroll_horizontal",maxi(0,rail.scroll_horizontal+dx),0.22)
 
-func card(parent,item,x,y,w,library,poster,items):
+func card(parent,item,x,y,w,library,poster,items,title=""):
 	var h=255 if poster else (160 if library else 170)
 	var b=button(parent,"",x,y,w,h,open_item.bind(item,items))
+	if vr:b.set_meta("pull_row",[title if title else current[0],items,items.find(item)])
 	var clip=box(b,4,4,w-8,h-8,surface,10)
 	clip.clip_children=CanvasItem.CLIP_CHILDREN_ONLY
 	if !library:label(clip,item.Name,14,6,w-36,h-12,23,muted,true,true).horizontal_alignment=1
@@ -281,7 +295,7 @@ func subtitle(item):
 	if item.get("Artists"):return ", ".join(item.Artists)
 	return str(int(item.ProductionYear)) if item.get("ProductionYear") else item.Type.capitalize()
 
-func open_item(item,items):
+func open_item(item,items,from_row=false):
 	if item.get("CollectionType")=="livetv":
 		go(["Live TV","/LiveTv/Channels?addCurrentProgram=true",0])
 	elif item.Type=="Playlist":
@@ -295,7 +309,7 @@ func open_item(item,items):
 		go(["Photo",item])
 	else:
 		queue=items.filter(func(it):return !it.get("IsFolder",false) and it.get("MediaType","")==item.get("MediaType","") and it.Type!="Book")
-		go(["Details",item])
+		go(["Details",item],false,from_row and current[0]=="Details")
 
 func search():
 	var input=edit(page,"Search movies, shows, music, books and more",query_text,64,130,1200)
@@ -348,6 +362,9 @@ func grid(path,offset,top):
 		button(body,"Play all",61,8,188,58,play_group.bind(playable,false),true)
 		button(body,"Shuffle",267,8,185,58,play_group.bind(playable,true))
 		label(body,"%d playable items on this page"%playable.size(),486,8,885,58,21,muted)
+		start_y=88
+	if vr:
+		button(body,"Pull closer",1265,8,248,58,row_requested.emit.bind(current[0],items))
 		start_y=88
 	for i in items.size(): card(body,items[i],61+(i%6)*248,start_y+(i/6)*347,226,false,true,items)
 	var y=ceili(items.size()/6.0)*347+start_y+7

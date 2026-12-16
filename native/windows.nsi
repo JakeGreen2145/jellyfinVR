@@ -3,7 +3,7 @@ Name "Jellyfin VR"
 OutFile "dist\JellyfinVR-Setup-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Jellyfin VR"
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+SetCompressor zlib
 ShowInstDetails show
 !include "LogicLib.nsh"
 !include "x64.nsh"
@@ -26,7 +26,7 @@ Section "Jellyfin VR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortCut "$SMPROGRAMS\Jellyfin VR.lnk" "$INSTDIR\JellyfinVR.exe"
   WriteRegStr HKCU "${APPKEY}" "DisplayName" "Jellyfin VR"
-  WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "0.2.0"
+  WriteRegStr HKCU "${APPKEY}" "DisplayVersion" "0.3.0"
   WriteRegStr HKCU "${APPKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${APPKEY}" "DisplayIcon" "$INSTDIR\JellyfinVR.exe"
   WriteRegStr HKCU "${APPKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

@@ -10,6 +10,12 @@ Installable OpenXR client for Windows x64, Linux x64 and Android ARM64. The app 
 
 The Windows installer is unsigned. The APK is development-signed. Physical headset validation is pending.
 
+## A library within reach
+
+Grip a cover and pull it toward you. Its Jellyfin row opens in a shallow arc below the screen. Look from one title to the next while the screen shows details, then start playback. During a film, click the stick to bring chapter images into the same space. The film keeps running while you browse.
+
+Use one grip away from a cover to move the screen and two to resize it. Equirectangular 180° and 360° video surrounds the viewer. All three modes support mono, side-by-side and top/bottom sources.
+
 ## Build the native apps
 
 See the [native setup guide](native/README.md) for prerequisites, controls and test coverage. On Windows run the following in PowerShell from this checkout.
@@ -21,7 +27,7 @@ cd native
 ./installers.ps1
 ```
 
-The packages are written to `native/dist/`. Godot renders the app and handles OpenXR. The [UI generator](native/sync-ui.cjs) imports Jellyfin Web's theme palettes, home section defaults and text from this fork. The native home screen also reads the user's Jellyfin section preferences. The rest of the UI is implemented in native controls. Upstream React views and plugins do not automatically run in the native app.
+The packages are written to `native/dist/`. Godot renders the app and handles OpenXR. The [UI generator](native/sync-ui.cjs) imports Jellyfin Web's theme palettes, home section defaults, resume section rules, chapter artwork settings and text from this fork. The native home screen also reads the user's Jellyfin section preferences. The rest of the UI is implemented in native controls. Upstream React views and plugins do not automatically run in the native app.
 
 ## Keeping up with upstream
 

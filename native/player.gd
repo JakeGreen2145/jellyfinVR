@@ -17,6 +17,7 @@ var started=false
 var transcode=false
 var resume_ms=0
 var stereo=0
+var projection=0
 var archive
 var pages=[]
 var page_number=0
@@ -35,6 +36,7 @@ func play_item(item,ticks,convert=false):
 	source_id=item.Id
 	var audio=item.get("MediaType")=="Audio"
 	stereo=0
+	projection=0
 	var live=item.Type=="TvChannel"
 	var g=generation
 	box(page,0,0,1600,900,Color.BLACK)
@@ -56,12 +58,16 @@ func play_item(item,ticks,convert=false):
 	controls=put(page,Control.new(),0,0,1600,900)
 	box(controls,0,0,1600,90,Color(0,0,0,0.79))
 	button(controls,"‹ Back",32,15,130,59,back)
-	label(controls,item.Name,191,15,650,59,27,Color.WHITE,true)
+	label(controls,item.Name,191,15,430 if vr else 650,59,27,Color.WHITE,true)
 	var auto_btn=button(controls,"Auto-next on" if auto_next else "Auto-next off",851,15,222,59,toggle_auto)
 	auto_btn.name="Auto"
+	if vr and !live:
+		button(controls,"Chapters",629,15,200,59,func():emit_signal("chapters_requested"))
 	if vr and !audio:
 		var mode=button(controls,"2D",1090,15,215,59,cycle_stereo)
 		mode.name="Stereo"
+		var lens=button(controls,"Flat screen",47,107,234,62,cycle_projection)
+		lens.name="Projection"
 	button(controls,"Hide controls",1325,15,228,59,hide_controls)
 	box(controls,0,705,1600,195,Color(0,0,0,0.87))
 	timeline=put(controls,HSlider.new(),52,727,1220,42)
@@ -157,6 +163,11 @@ func cycle_stereo():
 	controls.get_node("Stereo").text=["2D","Side by side","Top / bottom"][stereo]
 	if stereo!=0:hide_controls()
 
+func cycle_projection():
+	projection=(projection+1)%3
+	controls.get_node("Projection").text=["Flat screen","180°","360°"][projection]
+	if projection!=0:hide_controls()
+
 func hide_controls():
 	controls.hide()
 
@@ -228,7 +239,7 @@ func volume():
 func _input(event):
 	if event.is_action_pressed("ui_cancel"): back()
 	if !player:return
-	if event is InputEventMouseButton and event.pressed or event is InputEventMouseMotion and event.relative.length()>(14 if vr else 3):
+	if (event is InputEventMouseButton and event.pressed) or (event is InputEventMouseMotion and event.relative.length()>(14 if vr else 3) and (!vr or projection==0)):
 		idle=0
 		controls.show()
 	if event is InputEventKey and event.pressed and !event.echo:

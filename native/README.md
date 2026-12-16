@@ -21,9 +21,18 @@ Enter the complete Jellyfin server address including scheme, port and any base p
 | Back | B or Y | Escape or Back |
 | Play or pause | A or X | Space |
 | Seek | Timeline or skip buttons | Timeline or arrow keys |
-| Recenter | Grip | Available in VR |
+| Bring a row forward | Grip a cover with the pointing controller and pull 10 cm toward your seat, or choose **Pull closer** | VR only |
+| Browse the arc | Stick left/right to page, point and trigger to select, B/Y to close | VR only |
+| Inspect chapters | Click the stick or choose **Chapters** | VR only |
+| Move the screen | Hold one grip away from a cover and aim | VR only |
+| Resize | Hold both grips and move hands apart or together | VR only |
+| Recenter and reset size | Tap grip away from covers | VR only |
 
-Select a field in VR to open the keyboard. Choose **Done** before submitting. In Settings choose a Jellyfin theme and Near, Standard or Far. The home screen reads Jellyfin’s saved section order for the signed-in account. During video playback, use the 2D button in VR to cycle through side-by-side and top/bottom packing. The stereo crop applies while controls are hidden. Aim again or squeeze the trigger to reveal controls. The theater is a flat screen, without spherical 180° or 360° projection.
+Select a field in VR to open the keyboard. Choose **Done** before submitting. In Settings choose a Jellyfin theme and Near, Standard or Far. The home screen reads Jellyfin’s saved section order for the signed-in account. Switch off ambient screen light in Settings if you prefer a dark surround.
+
+The shelf stays at the same point in the room as you lean. Select several titles in sequence to compare details without filling the Back history. During playback, the arc shows the current chapter and uses server chapter images when available. A seekable video without chapter data gets evenly spaced timestamps. Only selecting a card changes playback position.
+
+In VR, choose the projection that matches the source (flat, equirectangular 180° or 360°) and packing (2D, side-by-side or top/bottom). The chosen view takes over when controls hide. Squeeze the trigger away from the cards to return to the controls. Projection and packing reset for each new video.
 
 ## Media and scope
 
@@ -37,9 +46,9 @@ Select a field in VR to open the keyboard. Choose **Done** before submitting. In
 
 From PowerShell in the project directory, run `./setup.ps1` once on a clean checkout, then `./build.ps1`. The prepared workspace already has the tools. Setup downloads checksum-pinned Godot, export templates, godot-vlc, Temurin JDK 17 and Apktool into the workspace. Android requires an installed Android SDK with platform-tools and build-tools at `ANDROID_HOME` or the default local SDK path. The build exports an unsigned Android APK into .tools, adds headset discovery and launch metadata, aligns it and verifies the signed APK. For desktop only use `./build.ps1 -Platforms 'Windows Desktop','Linux'`. Run `./installers.ps1` after export to produce Windows and Debian installers plus checksums. This requires 7-Zip and a default Ubuntu or Debian WSL distribution with dpkg-deb. Run `./package.ps1` for optional portable desktop archives.
 
-The native renderer consumes the generated `upstream.gd` checked into the fork. To refresh it after merging Jellyfin changes, run `npm ci` at the repository root with Node 24, then run `node native/sync-ui.cjs`. Check for drift with `node native/sync-ui.cjs --check`. The generator evaluates the fork’s MUI theme factory, home-section constants and English labels. No JavaScript runtime, browser or separately hosted UI is needed to run the client.
+The native renderer consumes the generated `upstream.gd` checked into the fork. To refresh it after merging Jellyfin changes, run `npm ci` at the repository root with Node 24, then run `node native/sync-ui.cjs`. Check for drift with `node native/sync-ui.cjs --check`. The generator evaluates the fork’s MUI theme factory, home-section constants, resume mappings, chapter artwork constants and English labels. No JavaScript runtime, browser or separately hosted UI is needed to run the client.
 
-Use `./test.ps1 -FFmpeg 'path/to/ffmpeg.exe'` with Node.js and FFmpeg installed. The fixture binds to 127.0.0.1 on port 18341. It generates video and artwork and exercises browsing, favorites, pause, resume, seeking, playback reporting, audio, text, photos and themes. A separate simulated theater test exercises ray projection, trigger input and typing. The tests write captures and logs under .tools.
+Use `./test.ps1 -FFmpeg 'path/to/ffmpeg.exe'` with Node.js and FFmpeg installed. The fixture binds to 127.0.0.1 on port 18341. It generates video and artwork and exercises browsing, favorites, pause, resume, seeking, playback reporting, audio, text, photos and themes. A separate simulated theater test exercises ray projection, trigger input, typing, pulling a shelf, moving and resizing the screen, parallax, title comparisons, projection switching and chapter seeking. The tests write captures and logs under .tools.
 
 The Windows client was also tested with a separate loopback Jellyfin 10.8.13 instance using generated media. Direct video and HLS played, and the server confirmed favorites, played status and playback stops. Linux was smoke-tested headlessly under Ubuntu WSL. Quick Connect, real tuners, the full range of codecs and actual OpenXR devices were not tested.
 
