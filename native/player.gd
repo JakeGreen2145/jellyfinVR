@@ -60,6 +60,8 @@ var transcode=false
 var resume_ms=0
 var stereo=0
 var visualizing=false
+var visualizer_mode=0
+const VISUALIZERS=preload("res://visualizer.gd").MODES
 var depth_amount=0.014
 var projection=0
 var archive
@@ -121,7 +123,17 @@ func play_item(item,ticks,convert=false):
 	if vr and !live:
 		button(controls,"Chapters",629,15,200,59,func():emit_signal("chapters_requested"))
 	if vr and audio:
+		visualizer_mode=clampi(api.settings.get_value("app","visualizer",0),0,VISUALIZERS.size()-1)
 		button(controls,"Visualizer",47,107,241,62,visualize)
+		var modes=box(controls,47,180,415,418,Color(bg,0.96),18)
+		modes.name="Worlds"
+		label(modes,"Choose a world",24,12,370,56,25,ink,true)
+		for i in VISUALIZERS.size():
+			button(modes,VISUALIZERS[i],20,78+i*68,375,58,choose_visualizer.bind(i))
+		label(modes,"Click the stick to switch while listening",22,354,370,42,18,muted)
+		modes.hide()
+		var selector=button(controls,VISUALIZERS[visualizer_mode]+"  ›",303,107,320,62,func():modes.visible=!modes.visible)
+		selector.name="World"
 		button(controls,"Music deck",1090,15,215,59,func():emit_signal("deck_requested"))
 	if vr and !audio:
 		var mode=button(controls,"2D",1090,15,215,59,cycle_stereo)
@@ -211,6 +223,7 @@ func on_playing(g,status):
 
 func on_error(g):
 	if g!=generation or !player:return
+	visualizing=false
 	controls.show()
 	toast("Playback failed. Check server permissions, codecs and network access.")
 
@@ -228,14 +241,28 @@ func advance(delta,automatic=false):
 			go(["Photo",next],false,true)
 		else:
 			var continuous=auto_next
+			var keep_visualizer=visualizing and next.get("MediaType")=="Audio"
 			go(["Player",next,0],false,true)
 			auto_next=continuous
+			if keep_visualizer:visualize()
 			controls.get_node("Auto").text="Auto-next on" if auto_next else "Auto-next off"
 		return true
 	if !automatic:toast("End of queue")
 	return false
 
+func next_visualizer():
+	choose_visualizer((visualizer_mode+1)%VISUALIZERS.size())
+
+func choose_visualizer(index):
+	visualizer_mode=index
+	controls.get_node("Worlds").hide()
+	api.save("visualizer",visualizer_mode)
+	controls.get_node("World").text=VISUALIZERS[visualizer_mode]+"  ›"
+
+	if !visualizing:visualize()
+
 func visualize():
+	controls.get_node("Worlds").hide()
 	visualizing=true
 	hide_controls()
 
@@ -274,6 +301,7 @@ func report(suffix):
 	if api.local_path(playing):
 		var pos=maxi(0,player.get_time())
 		api.settings.set_value("positions",playing.Id,0 if player.get_length()-pos<2500 else pos)
+		if player.get_length()>0:api.settings.set_value("lengths",playing.Id,player.get_length())
 		if api.persist:api.settings.save("user://preferences.cfg")
 		return
 	if !api.token:return

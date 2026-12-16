@@ -76,12 +76,40 @@ func run():
 	disk.open(disk.item_for(folder.path_join("test.m4a")))
 	await create_timer(1.3).timeout
 	assert(ui.player.is_playing())
+	ui.visualizer_mode=0
 	ui.visualize()
 	await create_timer(1.2).timeout
 	assert(scene.effects.visible and !scene.screen.visible)
 	print("Music levels ",scene.effects.energy)
 	await capture("visualizer")
 	assert(scene.effects.energy.x>0.02)
+	for i in ui.VISUALIZERS.size():
+		if i==1:
+			scene.button("by_button",null)
+			ui.controls.get_node("World").pressed.emit()
+			assert(ui.controls.get_node("Worlds").visible)
+			ui.choose_visualizer(i)
+		elif i:scene.button("primary_click",null)
+		await create_timer(0.35).timeout
+		assert(scene.effects.active==i and scene.effects.visible and scene.effects.energy.x>0.02)
+		var fixed=scene.effects.global_transform
+		var front=await capture("world"+str(i))
+		scene.head.position.x=0.35
+		scene.head.rotation.y=PI
+		await create_timer(0.16).timeout
+		assert(scene.effects.global_transform.is_equal_approx(fixed))
+		var rear=await capture("rear"+str(i))
+		var lit=0
+		var highlights=0
+		for x in range(0,rear.get_width(),8):
+			for y in range(0,rear.get_height(),8):
+				if rear.get_pixel(x,y).get_luminance()>0.08:lit+=1
+				if front.get_pixel(x,y).get_luminance()>0.55:highlights+=1
+		print(ui.VISUALIZERS[i]," rear samples ",lit)
+		assert(lit>30 and highlights>30 and front.get_data()!=rear.get_data())
+		scene.head.position.x=0
+		scene.head.rotation.y=0
+	assert(api.settings.get_value("app","visualizer",0)==3)
 	ui.toggle_play()
 	await create_timer(0.75).timeout
 	assert(scene.effects.energy.length()<0.03)

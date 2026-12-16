@@ -22,7 +22,7 @@ Save and arrange a personal shelf, browse album sleeves with a floating music de
 
 Choose **Offline media** at sign-in to browse local files or downloads. Save originals or request smaller H.264 copies of movies, episodes, entire seasons or series. Saved files remain available to everyone using the installation after logout.
 
-The VR player also includes a music visualizer driven by the audio spectrum, room lighting sampled from the screen and an experimental on-device 2D-to-stereo depth model. See the [offline and immersive controls](native/README.md#offline-media-and-downloads) for limitations and testing instructions.
+The VR player also includes four immersive music environments driven by the audio spectrum, room lighting sampled from the screen and an experimental on-device 2D-to-stereo depth model. See the [offline and immersive controls](native/README.md#offline-media-and-downloads) for limitations and testing instructions.
 
 ## Build the native apps
 

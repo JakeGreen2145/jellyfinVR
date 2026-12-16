@@ -38,7 +38,7 @@ func open_personal():
 	set_caption()
 
 func grab():
-	if focus_index<0 or chapter_mode:return false
+	if focus_index<0 or chapter_mode or ui.api.local_path(items[focus_index]):return false
 	if !personal:
 		ui.shelve(items[focus_index])
 		ui.toast("Saved to shelf")
@@ -303,6 +303,9 @@ func point(origin,direction,delta):
 func select_focused():
 	if focus_index<0:return
 	var item=items[focus_index]
+	if !chapter_mode and ui.api.local_path(item):
+		ui.offline.open(item)
+		return
 	if chapter_mode:
 		if ui.player==chapter_player and chapter_player.is_seekable():
 			ui.seek_ms(item.ms)

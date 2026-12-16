@@ -5,7 +5,8 @@ var energy=Vector3.ZERO
 var phase=0.0
 var crown
 var materials=[]
-var ready_mesh=false
+const MODES=["Prism Bloom","Crystal Canyon","Spiral Galaxy","Jellyfish Drift"]
+var active=-1
 
 func _ready():
 	hide()
@@ -19,8 +20,7 @@ func _ready():
 		AudioServer.add_bus_effect(index,effect)
 	spectrum=AudioServer.get_bus_effect_instance(index,0)
 
-func build():
-	ready_mesh=true
+func bloom():
 	var mesh=ArrayMesh.new()
 	var vertices=PackedVector3Array()
 	var uv=PackedVector2Array()
@@ -62,16 +62,81 @@ func build():
 	crown.material_override.set_shader_parameter("layer",3.0)
 	materials.append(crown.material_override)
 	add_child(crown)
+func build(mode):
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	materials.clear()
+	crown=null
+	active=mode
+	if mode:
+		var sky=MeshInstance3D.new()
+		sky.mesh=SphereMesh.new()
+		sky.mesh.radius=30
+		sky.mesh.height=60
+		sky.material_override=ShaderMaterial.new()
+		sky.material_override.render_priority=-100
+		sky.material_override.shader=preload("res://atmosphere.gdshader")
+		sky.material_override.set_shader_parameter("world",mode)
+		materials.append(sky.material_override)
+		add_child(sky)
+	match mode:
+		0:bloom()
+		1:
+			var prism=CylinderMesh.new()
+			prism.top_radius=0.87
+			prism.bottom_radius=1.0
+			prism.radial_segments=6
+			prism.rings=4
+			instances(prism,1180,preload("res://prisms.gdshader"))
+		2:instances(QuadMesh.new(),24500,preload("res://galaxy.gdshader"))
+		3:instances(jellyfish(),64,preload("res://drift.gdshader"))
+	instances(BoxMesh.new(),1900,preload("res://stardust.gdshader"))
+
+# Rings of vertices form a bell. Twelve independent strips make its tendrils.
+func jellyfish():
+	var points=PackedVector3Array()
+	var uv=PackedVector2Array()
+	var attributes=PackedVector2Array()
+	var indices=PackedInt32Array()
+	for part in 13:
+		var columns=40 if part==0 else 1
+		var rows=15 if part==0 else 20
+		for j in rows+1:
+			for i in columns+1:
+				var n=points.size()
+				points.append(Vector3(i*2-1,j,part))
+				uv.append(Vector2(i/float(columns) if !part else part/12.0,j/float(rows)))
+				attributes.append(Vector2(0 if !part else 1,part))
+				if i<columns and j<rows:
+					for offset in [0,1,columns+1,columns+1,1,columns+2]:indices.append(n+offset)
+	var arrays=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=points
+	arrays[Mesh.ARRAY_TEX_UV]=uv
+	arrays[Mesh.ARRAY_TEX_UV2]=attributes
+	arrays[Mesh.ARRAY_INDEX]=indices
+	var mesh=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return mesh
+
+func instances(mesh,count,shader):
 	var stars=MultiMeshInstance3D.new()
 	var multi=MultiMesh.new()
 	multi.transform_format=MultiMesh.TRANSFORM_3D
-	multi.mesh=BoxMesh.new()
-	multi.instance_count=1900
-	for i in multi.instance_count:multi.set_instance_transform(i,Transform3D.IDENTITY)
+	multi.mesh=mesh
+	multi.instance_count=count
+	var data=PackedFloat32Array()
+	data.resize(12*count)
+	for i in count:
+		data[12*i]=1
+		data[12*i+5]=1
+		data[12*i+10]=1
+	multi.buffer=data
 	stars.multimesh=multi
 	stars.custom_aabb=AABB(Vector3.ONE*-10,Vector3.ONE*20)
 	stars.material_override=ShaderMaterial.new()
-	stars.material_override.shader=preload("res://stardust.gdshader")
+	stars.material_override.shader=shader
 	materials.append(stars.material_override)
 	add_child(stars)
 
@@ -80,8 +145,8 @@ func band(low,high):
 	var amplitude=spectrum.get_magnitude_for_frequency_range(low,high).length()
 	return clampf((linear_to_db(maxf(amplitude,0.000001))+96.0)/86.0,0.0,1.0)
 
-func update(delta,playing):
-	if !ready_mesh:build()
+func update(delta,playing,mode=0):
+	if active!=mode:build(mode)
 	var target=Vector3(band(30,260),band(260,2200),band(2200,14000)) if playing else Vector3.ZERO
 	energy=energy.lerp(target,1.0-exp(-delta*7.5))
 	if playing:phase+=delta*(0.31+0.73*energy.x+0.42*energy.y)

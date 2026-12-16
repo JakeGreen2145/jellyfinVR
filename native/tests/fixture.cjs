@@ -7,6 +7,7 @@ const server=http.createServer((req,res)=>{
  console.log(req.method,path)
  const send=obj=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(obj))}
  if(!req.headers.authorization && !req.url.includes('api_key=test')){res.writeHead(401);return res.end()}
+ if(path==='/Items/movie/Download'){res.setHeader('Content-Type','video/mp4');return res.end(fs.readFileSync('.tools/test.mp4'))}
  if(path==='/Items/book/Download')return res.end('Chapter one. '.repeat(100))
  if(path.includes('/Images/')){res.setHeader('Content-Type','image/jpeg');return res.end(fs.readFileSync('.tools/test.jpg'))}
  if(path.includes('/stream')){

@@ -174,7 +174,9 @@ func button(key,hand):
 			row.dismiss()
 		elif row.visible:row.dismiss()
 		else:ui.back()
-	if key=="primary_click" and !ui.visualizing:toggle_chapters()
+	if key=="primary_click":
+		if ui.visualizing:ui.next_visualizer()
+		else:toggle_chapters()
 	if key=="ax_button":ui.toggle_play()
 
 func place(direction,factor):
@@ -266,7 +268,7 @@ func update_cinema(delta):
 	effects.visible=cinema and ui.visualizing
 	if effects.visible:
 		effects.global_transform=Transform3D(screen.global_basis.orthonormalized(),anchor)
-		effects.update(delta,ui.player.is_playing())
+		effects.update(delta,ui.player.is_playing(),ui.visualizer_mode)
 	room.visible=!dome.visible and !effects.visible
 	screen.visible=room.visible and !room.gallery
 	var inference=cinema and ui.stereo==3 and screen.visible

@@ -11,7 +11,7 @@ $fixture=Start-Process node -ArgumentList 'tests/fixture.cjs' -WindowStyle Hidde
 try {
     Start-Sleep -Milliseconds 500
     if ($fixture.HasExited) { throw 'Could not start fixture on port 18341' }
-    foreach ($suite in 'integration','theater','spaces','immersive') {
+    foreach ($suite in 'integration','theater','spaces','immersive','artwork') {
         $log=".tools/$suite"
         $process=Start-Process .tools/Godot_v4.6.3-stable_win64_console.exe -WindowStyle Hidden -ArgumentList "--xr-mode off --position -3200,-3200 --max-fps 60 --script tests/$suite.gd --quit-after 1800" -RedirectStandardOutput "$log.log" -RedirectStandardError "$log.err" -PassThru -Wait
         Get-Content "$log.log"

@@ -384,12 +384,16 @@ func card(parent,item,x,y,w,library,poster,items,title=""):
 		label(badge,"♥" if data.get("IsFavorite",false) else "✓",0,0,36,36,21,Color.WHITE,true).horizontal_alignment=1
 
 func subtitle(item):
+	if api.local_path(item):return offline.caption(item)
 	if item.get("CurrentProgram"): return item.CurrentProgram.Name
 	if item.get("SeriesName"):return item.SeriesName+"  ·  S%s E%s"%[int(item.get("ParentIndexNumber",0)),int(item.get("IndexNumber",0))]
 	if item.get("Artists"):return ", ".join(item.Artists)
 	return str(int(item.ProductionYear)) if item.get("ProductionYear") else item.Type.capitalize()
 
 func open_item(item,items,from_row=false):
+	if api.local_path(item):
+		offline.open(item)
+		return
 	if item.get("CollectionType")=="livetv":
 		go(["Live TV","/LiveTv/Channels?addCurrentProgram=true",0])
 	elif item.Type=="Playlist":

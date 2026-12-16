@@ -9,6 +9,7 @@ var username = ""
 var can_download=false
 var can_convert=false
 var local_files={}
+var local_art=preload("res://local_art.gd").new()
 
 func local_path(item):
 	return local_files.get(item.get("Id",""),"")
@@ -23,6 +24,7 @@ var error = ""
 signal expired
 
 func _ready():
+	add_child(local_art)
 	settings.load("user://preferences.cfg")
 	device = settings.get_value("app","device",Crypto.new().generate_random_bytes(16).hex_encode())
 	base = settings.get_value("app","server","")
@@ -33,7 +35,7 @@ func save(key,value):
 	if persist:settings.save("user://preferences.cfg")
 
 func auth():
-	var value = 'MediaBrowser Client="Jellyfin VR", Device="%s", DeviceId="%s", Version="0.5.0"' % [OS.get_name(),device]
+	var value = 'MediaBrowser Client="Jellyfin VR", Device="%s", DeviceId="%s", Version="0.6.0"' % [OS.get_name(),device]
 	if token: value += ', Token="%s"' % token
 	return "Authorization: " + value
 
@@ -120,12 +122,7 @@ func stream(path):
 func art(target,item,width,kind="Primary"):
 	var local=local_path(item)
 	if local:
-		if item.Type=="Photo":
-			var image=Image.load_from_file(local)
-			if image and !image.is_empty():
-				if image.get_width()>width:image.resize(width,maxi(1,int(float(image.get_height())*width/image.get_width())))
-				target.texture=ImageTexture.create_from_image(image)
-				if target.has_meta("on_art"):target.get_meta("on_art").call(target.texture)
+		local_art.request(target,item,local,width)
 		return
 	var id=item.Id
 	if kind=="Backdrop" and !item.get("BackdropImageTags",[]).size():

@@ -21,6 +21,9 @@ var folder=""
 var entries=[]
 var active_name=""
 var error=""
+var managing=false
+var source_art=""
+var duration_ms=0
 var remaining=[]
 var batch_size=0
 var batch_convert=false
@@ -58,6 +61,7 @@ func saved():
 		if !item:continue
 		item.Name=meta.name
 		item.Quality=meta.quality
+		item.Length=meta.get("length",0)
 		item.Manifest=root.path_join(name)
 		result.append(item)
 	result.sort_custom(func(a,b):return a.Name.naturalnocasecmp_to(b.Name)<0)
@@ -67,9 +71,12 @@ func remove_copy(item):
 	if !item.has("Manifest") or item.LocalFile.get_base_dir()!=root or item.Manifest.get_base_dir()!=root:return false
 	if DirAccess.remove_absolute(item.LocalFile)!=OK:return false
 	DirAccess.remove_absolute(item.Manifest)
+	var art=item.Manifest.get_basename()+".art"
+	if FileAccess.file_exists(art):DirAccess.remove_absolute(art)
 	return true
 
 func choose_folder(path):
+	managing=false
 	path=path.strip_edges().replace("\\","/")
 	if !path.is_absolute_path() or !DirAccess.dir_exists_absolute(path):
 		ui.toast("Folder unavailable. Check the path and media permissions.")
@@ -99,52 +106,138 @@ func open(item):
 		_:ui.go(["Player",item,ui.api.settings.get_value("positions",item.Id,0)*10000])
 
 func exit_page():
+	managing=false
 	if ui.api.token:ui.go(["Home"],true)
 	else:
 		ui.history.clear()
 		ui.current=[]
 		ui.sign_in()
 
+func switch_tab(local):
+	managing=false
+	ui.go(["Offline",local],false,true)
+
 func render(local):
 	var page=ui.page
-	ui.label(page,"Offline",66,28,300,80,44,ui.ink,true)
-	ui.button(page,"Downloads",370,35,235,66,ui.go.bind(["Offline",false],false,true),!local)
-	ui.button(page,"Local files",621,35,220,66,ui.go.bind(["Offline",true],false,true),local)
-	ui.button(page,"Home" if ui.api.token else "Sign in",1330,35,202,66,exit_page)
+	ui.logo(page,48,19,54)
+	ui.label(page,"Jellyfin",115,16,144,60,36,ui.ink,true)
+	ui.label(page,"VR",258,24,70,45,23,ui.accent,true)
+	for i in 2:
+		var x=581+i*218
+		ui.button(page,["Downloads","Local files"][i],x,14,208,65,switch_tab.bind(i==1),false,true,24)
+		if local==(i==1):ui.box(page,x+31,78,146,4,ui.accent,2)
+	ui.button(page,"Home" if ui.api.token else "Sign in",1375,17,168,58,exit_page,false,true)
+	ui.box(page,0,92,1600,1,Color(ui.muted,0.14))
 	var dirs=[]
 	if local:
-		var path=ui.edit(page,"Folder path",folder,66,136,908)
-		ui.button(page,"Open",995,136,134,64,func():choose_folder(path.text))
-		ui.button(page,"Up",1144,136,120,64,func():choose_folder(folder.get_base_dir()))
+		var path=ui.edit(page,"Folder path",folder,62,123,913)
+		ui.button(page,"Open",992,123,136,64,func():choose_folder(path.text),true)
+		ui.button(page,"Up",1144,123,120,64,func():choose_folder(folder.get_base_dir()))
 		if OS.get_name()=="Android":
-			ui.button(page,"Allow media",1280,136,246,64,func():OS.request_permissions())
-		elif !ui.vr:ui.button(page,"Browse",1280,136,246,64,file_picker)
-		else:ui.button(page,"Music",1280,136,246,64,func():choose_folder(OS.get_system_dir(OS.SYSTEM_DIR_MUSIC)))
+			ui.button(page,"Allow media",1280,123,248,64,func():OS.request_permissions())
+		elif !ui.vr:ui.button(page,"Browse",1280,123,248,64,file_picker)
+		else:ui.button(page,"Music",1280,123,248,64,func():choose_folder(OS.get_system_dir(OS.SYSTEM_DIR_MUSIC)))
 		entries=[]
 		if DirAccess.open(folder):
-			dirs=DirAccess.get_directories_at(folder)
+			for dir in DirAccess.get_directories_at(folder):
+				if !dir.begins_with("."):dirs.append(dir)
 			for file in DirAccess.get_files_at(folder):
 				var item=item_for(folder.path_join(file))
 				if item:entries.append(item)
 	else:
 		entries=saved()
-		status=ui.label(page,error if error else "Saved on this device  ·  Available to anyone using this installation",67,134,1205,66,24,ui.muted)
-		if request:ui.button(page,"Cancel",1310,134,216,64,cancel)
-	ui.scroll_area(232)
+		var summary="%d saved on this device"%entries.size()
+		status=ui.label(page,error if error else summary,62,115,1200,62,24,ui.muted)
+		if request:ui.button(page,"Cancel",1310,115,216,62,cancel)
+		elif entries:ui.button(page,"Done" if managing else "Manage",1338,116,202,59,toggle_manage,managing)
+	ui.scroll_area(209 if local else 179)
 	var y=0
-	for dir in dirs:
-		if dir.begins_with("."):continue
-		ui.button(ui.body,"Folder   /   "+dir,65,y,1450,72,choose_folder.bind(folder.path_join(dir)))
-		y+=85
+	if dirs:y=folder_strip(dirs)
+	var resume=[]
 	for item in entries:
-		var width=1450 if local else 1210
-		var action=ui.button(ui.body,"",65,y,width,94,open.bind(item))
-		ui.label(action,item.Name,28,4,width-64,47,26,ui.ink,true)
-		ui.label(action,item.MediaType+"   ·   "+item.get("Quality",item.Container.to_upper()),28,49,width-60,35,20,ui.muted)
-		if !local:ui.button(ui.body,"Remove",1295,y,220,94,confirm_remove.bind(item))
-		y+=106
-	if !y:ui.label(ui.body,"No supported files here. Check folder permissions." if local else "Open a title in your library and choose Download.",70,56,1450,66,28,ui.muted)
-	ui.body.custom_minimum_size.y=y+40
+		var pos=ui.api.settings.get_value("positions",item.Id,0)
+		var length=ui.api.settings.get_value("lengths",item.Id,item.get("Length",0))
+		if pos>0:
+			if length>0:item.UserData={"PlayedPercentage":100.0*pos/maxf(length,pos+1)}
+			resume.append(item)
+	if resume and !managing:y=media_strip("Continue Playing",resume,y,true)
+	for pair in [["Video","Videos"],["Audio","Music & audiobooks"],["Photo","Photos"],["Book","Books"]]:
+		var group=entries.filter(func(it):return it.Type==pair[0])
+		if group:y=media_strip(pair[1],group,y)
+	if !y:
+		ui.logo(ui.body,746,113,108)
+		ui.label(ui.body,"No playable files here" if local else "Your downloads will appear here",100,250,1400,75,36,ui.ink,true).horizontal_alignment=1
+		ui.label(ui.body,"Choose another folder or check media permissions." if local else "Choose Download on a title or open Local files.",100,333,1400,65,25,ui.muted).horizontal_alignment=1
+	ui.body.custom_minimum_size.y=maxi(680,y+30)
+
+func toggle_manage():
+	managing=!managing
+	ui.go(["Offline",false],false,true)
+
+func rail(title,count,y,width,height):
+	ui.label(ui.body,title,62,y,1000,56,32,ui.ink,true)
+	var strip=ui.put(ui.body,ScrollContainer.new(),52,y+68,1496,height)
+	strip.mouse_filter=Control.MOUSE_FILTER_STOP
+	strip.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	strip.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	var content=Control.new()
+	strip.add_child(content)
+	content.custom_minimum_size=Vector2(count*width,height)
+	if count*width>1496:
+		ui.button(ui.body,"‹",1404,y,62,52,ui.slide.bind(strip,-width*3),false,true,36)
+		ui.button(ui.body,"›",1480,y,62,52,ui.slide.bind(strip,width*3),false,true,36)
+	return content
+
+func folder_strip(dirs):
+	var content=rail("Folders",dirs.size(),0,300,94)
+	for i in dirs.size():
+		var b=ui.button(content,"",i*300+7,4,280,75,choose_folder.bind(folder.path_join(dirs[i])))
+		ui.box(b,22,23,19,8,ui.accent,3)
+		ui.box(b,22,28,35,24,ui.accent,4)
+		ui.label(b,dirs[i],74,0,193,75,22,ui.ink,true)
+	return 181
+
+func caption(item):
+	var pos=ui.api.settings.get_value("positions",item.Id,0)
+	var text=item.get("Quality",item.Container.to_upper()).replace(" kbps target"," kbps").replace("Up to ","≤ ")
+	return ("Resume "+ui.duration(pos/1000.0)+"   ·   " if pos else "")+text
+
+func media_strip(title,items,y,resume=false):
+	var square=!resume and items[0].Type in ["Audio","Book"]
+	var width=249 if square else 374
+	var height=226 if square else 196
+	var content=rail(title,items.size(),y,width,height+94)
+	if ui.vr and !managing:
+		ui.button(ui.body,"Pull closer",1150,y,222,52,ui.row_requested.emit.bind(title,items))
+	for i in items.size():
+		var item=items[i]
+		var x=width*i+7
+		var w=width-20
+		var b=ui.button(content,"",x,4,w,height,confirm_remove.bind(item) if managing else open.bind(item))
+		if ui.vr and !managing:b.set_meta("pull_row",[title,items,i])
+		var clip=ui.box(b,4,4,w-8,height-8,ui.surface,10)
+		clip.clip_children=CanvasItem.CLIP_CHILDREN_ONLY
+		var gradient=GradientTexture2D.new()
+		gradient.gradient=Gradient.new()
+		gradient.gradient.colors=PackedColorArray([ui.violet.darkened(0.39),ui.accent.darkened(0.63)])
+		gradient.fill_to=Vector2(1,1)
+		ui.pic(clip,0,0,w-8,height-8).texture=gradient
+		ui.label(clip,item.Name,18,10,w-44,height-28,25,Color.WHITE,true,true).horizontal_alignment=1
+		var cover=ui.pic(clip,0,0,w-8,height-8)
+		cover.name="OfflineArt"
+		ui.api.art(cover,item,512)
+		if managing:
+			ui.box(clip,0,0,w-8,height-8,Color(0,0,0,0.58))
+			ui.label(clip,"Remove",0,0,w-8,height-8,25,Color.WHITE,true).horizontal_alignment=1
+		elif item.has("UserData"):
+			ui.box(clip,0,height-16,w-8,8,Color(0,0,0,0.68))
+			ui.box(clip,0,height-16,(w-8)*item.UserData.PlayedPercentage/100.0,8,ui.accent)
+		if !managing and item.has("Length") and item.Length>0:
+			var badge=ui.box(clip,w-111,height-61,91,36,Color(0,0,0,0.76),7)
+			ui.label(badge,ui.duration(item.Length/1000.0),0,0,91,36,18,Color.WHITE,true).horizontal_alignment=1
+		ui.label(content,item.Name,x+1,height+9,w,36,22,ui.ink,true)
+		ui.label(content,caption(item),x+1,height+44,w,32,18,ui.muted)
+	return y+height+178
 
 func confirm_remove(item):
 	ui.reset()
@@ -252,6 +345,11 @@ func download(item,convert,next=false):
 	request.download_chunk_size=262144
 	request.request_completed.connect(complete.bind(file,key,quality,convert))
 	active_name=item.Name
+	duration_ms=int(item.get("RunTimeTicks",0)/10000)
+	var image_type="Backdrop" if item.get("BackdropImageTags",[]) else "Primary"
+	var art_id=item.Id
+	if item.MediaType=="Audio":art_id=item.get("AlbumId",item.Id)
+	source_art="/Items/%s/Images/%s?maxWidth=720&quality=88&format=Jpg"%[art_id.uri_encode(),image_type]
 	if item.Type=="Episode":active_name=ui.subtitle(item)+" · "+item.Name
 	error=""
 	if request.request(ui.api.base+path,[ui.api.auth()])!=OK:
@@ -282,14 +380,21 @@ func complete(result,code,headers,_body,file,key,quality,convert):
 	var manifest=root.path_join(key+".json")
 	var meta=FileAccess.open(manifest+".part",FileAccess.WRITE)
 	if meta:
-		meta.store_string(JSON.stringify({"name":active_name,"quality":quality,"file":file}))
+		meta.store_string(JSON.stringify({"name":active_name,"quality":quality,"length":duration_ms,"file":file}))
 		meta.close()
 	if !meta or DirAccess.rename_absolute(partial,root.path_join(file))!=OK or DirAccess.rename_absolute(manifest+".part",manifest)!=OK:
 		DirAccess.remove_absolute(manifest+".part")
 		DirAccess.remove_absolute(root.path_join(file))
 		finish(false,"Could not save the file.")
 		return
+	cache_cover(source_art,manifest)
 	finish(true,"")
+
+func cache_cover(url,manifest):
+	var bytes=await ui.api.request(url,HTTPClient.METHOD_GET,null,true)
+	if !bytes or !FileAccess.file_exists(manifest):return
+	var image=Image.new()
+	if image.load_jpg_from_buffer(bytes)==OK:image.save_jpg(manifest.get_basename()+".art",0.9)
 
 func cancel():
 	if !request:return
