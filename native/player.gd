@@ -1,6 +1,7 @@
 extends "res://widgets.gd"
 
 var party=preload("res://syncplay.gd").new()
+var studio
 var party_badge
 var auto_next=false
 
@@ -87,6 +88,10 @@ var slide_timer=0.0
 func back(): pass
 func go(_dest,_root=false,_replace=false): pass
 
+func playback_info(id,profile={}):
+	if !profile:profile={"Name":"Jellyfin VR lounge","MaxStreamingBitrate":3000000,"TranscodingProfiles":[{"Container":"ts","Type":"Video","VideoCodec":"h264","AudioCodec":"aac","Protocol":"hls","Context":"Streaming","MaxAudioChannels":"2","MinSegments":2,"BreakOnNonKeyFrames":true}]}
+	return await api.request("/Items/"+id+"/PlaybackInfo?userId="+api.uid,HTTPClient.METHOD_POST,{"UserId":api.uid,"DeviceProfile":profile,"EnableDirectPlay":false,"EnableDirectStream":false,"EnableTranscoding":true,"AutoOpenLiveStream":true,"MaxStreamingBitrate":profile.MaxStreamingBitrate})
+
 func play_item(item,ticks,convert=false):
 	playing=item
 	transcode=convert
@@ -95,6 +100,10 @@ func play_item(item,ticks,convert=false):
 	var audio=item.get("MediaType")=="Audio"
 	stereo=0
 	projection=0
+	if vr and !audio:
+		var layout=preload("res://projection.gd").detect(item,api.local_path(item))
+		projection=layout.x
+		stereo=layout.y
 	var live=item.Type=="TvChannel"
 	var g=generation
 	box(page,0,0,1600,900,Color.BLACK)
@@ -136,15 +145,17 @@ func play_item(item,ticks,convert=false):
 		selector.name="World"
 		button(controls,"Music deck",1090,15,215,59,func():emit_signal("deck_requested"))
 	if vr and !audio:
-		var mode=button(controls,"2D",1090,15,215,59,cycle_stereo)
+		var mode=button(controls,["2D","Side by side","Top / bottom"][stereo],1090,15,215,59,cycle_stereo)
 		mode.name="Stereo"
-		var lens=button(controls,"Flat screen",47,107,234,62,cycle_projection)
+		var lens=button(controls,["Flat screen","180°","360°"][projection],47,107,234,62,cycle_projection)
 		lens.name="Projection"
 		var convert_depth=button(controls,"2D to 3D",297,107,244,62,convert_stereo)
 		convert_depth.name="Convert"
 		var strength=button(controls,"Depth  "+depth_label(),559,107,262,62,adjust_depth)
 		strength.name="Strength"
 	button(controls,"Hide controls",1325,15,228,59,hide_controls)
+	if vr:
+		button(controls,"Studio",838,107,184,62,studio.menu)
 	party_badge=button(controls,"",1040,107,510,62,leave_party)
 	refresh_party()
 	box(controls,0,705,1600,195,Color(0,0,0,0.87))
@@ -170,7 +181,7 @@ func play_item(item,ticks,convert=false):
 	var path=("/Audio/" if audio else "/Videos/")+item.Id+"/stream?static=true&mediaSourceId="+source_id
 	if convert or live:
 		var profile={"Name":"Jellyfin VR","MaxStreamingBitrate":6000000,"TranscodingProfiles":[{"Container":"ts","Type":"Video","VideoCodec":"h264","AudioCodec":"aac","Protocol":"hls","Context":"Streaming","MaxAudioChannels":"2","MinSegments":2,"BreakOnNonKeyFrames":true}]}
-		var info=await api.request("/Items/"+item.Id+"/PlaybackInfo?userId="+api.uid,HTTPClient.METHOD_POST,{"UserId":api.uid,"DeviceProfile":profile,"EnableDirectPlay":false,"EnableDirectStream":false,"EnableTranscoding":true,"AutoOpenLiveStream":true,"MaxStreamingBitrate":6000000})
+		var info=await playback_info(item.Id,profile)
 		if g!=generation:return
 		if !info or !info.get("MediaSources",[]) or !info.MediaSources[0].get("TranscodingUrl"):
 			on_error(g)
@@ -368,6 +379,9 @@ func speed():
 
 func volume():
 	if !player:return
+	if studio and studio.lounge.screens:
+		studio.lounge.step_volume()
+		return
 	var db=player.get_volume_db()
 	db=0 if db<=-24 else db-4
 	player.set_volume_db(db)
@@ -394,7 +408,7 @@ func _process(delta):
 	if !player:return
 	idle+=delta
 	last_report+=delta
-	if player.is_playing() and idle>5 and playing.get("MediaType")!="Audio":controls.hide()
+	if player.is_playing() and idle>5 and !(studio and studio.opened()) and playing.get("MediaType")!="Audio":controls.hide()
 	if started and last_report>10:
 		last_report=0
 		report("/Progress")

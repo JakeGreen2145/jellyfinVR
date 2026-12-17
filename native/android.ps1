@@ -10,6 +10,11 @@ function Invoke-CheckedTool {
 Invoke-CheckedTool $java @('-jar','.tools/apktool.jar','d','-s','-f','-o','.tools/decoded','.tools/unsigned.apk')
 $manifest="$PWD/.tools/decoded/AndroidManifest.xml"
 $features=@"
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="com.oculus.permission.HAND_TRACKING"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <uses-feature android:name="oculus.software.handtracking" android:required="false"/>
+    <uses-feature android:name="com.oculus.feature.PASSTHROUGH" android:required="false"/>
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>

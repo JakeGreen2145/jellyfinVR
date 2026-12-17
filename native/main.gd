@@ -1,5 +1,6 @@
 extends Node3D
 
+var studio
 var simulate=false
 var screen: MeshInstance3D
 var head: XRCamera3D
@@ -127,6 +128,9 @@ func _ready():
 		room.ui=ui
 		add_child(room)
 		room.build(api.settings.get_value("app","room","Void"))
+		studio=preload("res://studio.gd").new()
+		add_child(studio)
+		studio.setup(self)
 		ui.room_requested.connect(choose_room)
 		ui.gallery_requested.connect(show_gallery)
 		ui.hold_requested.connect(hold_book)
@@ -147,6 +151,10 @@ func recenter():
 	pending_center=true
 
 func on_navigation():
+	if !studio:return
+	studio.close()
+	studio.lounge.clear()
+	if !api.token:studio.social.leave()
 	if room and room.gallery:close_gallery()
 	var keep_deck=deck and ui.current and ui.current[0]=="Player" and ui.current[1].get("MediaType")=="Audio"
 	if deck or book_held:restore_panel()
@@ -184,6 +192,8 @@ func place(direction,factor):
 	var yaw=atan2(-direction.x,-direction.z)
 	var pitch=clampf(asin(clampf(direction.normalized().y,-1,1)),-1.48,1.48)
 	var orientation=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)
+	if studio and studio.reclined:
+		orientation=Basis(Quaternion(-head.global_basis.z,direction.normalized()))*head.global_basis
 	var distance=float(api.settings.get_value("app","distance",2.3))
 	screen.global_transform=Transform3D(orientation.scaled(Vector3.ONE*clampf(factor,0.55,1.65)),anchor-orientation.z*distance)
 	row.update_pose(screen,anchor)
@@ -267,10 +277,11 @@ func update_cinema(delta):
 	dome.visible=texture!=null
 	effects.visible=cinema and ui.visualizing
 	if effects.visible:
-		effects.global_transform=Transform3D(screen.global_basis.orthonormalized(),anchor)
+		effects.global_transform=Transform3D(screen.global_basis.orthonormalized().scaled(effects.scale),anchor)
 		effects.update(delta,ui.player.is_playing(),ui.visualizer_mode)
 	room.visible=!dome.visible and !effects.visible
 	screen.visible=room.visible and !room.gallery
+	if studio.mixed and !room.gallery:room.visible=false
 	var inference=cinema and ui.stereo==3 and screen.visible
 	depth.render_target_update_mode=SubViewport.UPDATE_ALWAYS if inference else SubViewport.UPDATE_DISABLED
 	screen.material_override.set_shader_parameter("strength",ui.depth_amount)
@@ -295,12 +306,18 @@ func update_cinema(delta):
 func _process(delta):
 	if !screen:return
 	update_cinema(delta)
+	studio.update(delta)
 	center_delay+=delta
 	if pending_center and (head.position.length()>0.01 or center_delay>1.5):
 		anchor=head.global_position
 		room.global_position=anchor
 		place(-head.global_basis.z,1.0)
 		pending_center=false
+	if studio.gesture():
+		if held:
+			held=false
+			click(MOUSE_BUTTON_LEFT,false)
+		return
 	if book_held:position_book()
 	elif !room.gallery:read_grips(delta)
 	if grip_count or shelf_hand:
@@ -319,6 +336,13 @@ func _process(delta):
 	var ray=hand if hand and hand.get_is_active() else head
 	var down=ray!=head and (hand.get_float("trigger")>0.65 or hand.is_button_pressed("trigger_click") or hand.is_button_pressed("select_button"))
 	var stick=hand.get_vector2("primary") if ray!=head else Vector2.ZERO
+	if studio.aiming:
+		ray=studio.hand_ray
+		down=studio.pinch[studio.selected]
+		stick=Vector2.ZERO
+	if studio.lounge.aim(ray,down):
+		row_pressed=down
+		return
 	if !down:row_pressed=false
 	if mode_input(ray,down,stick):return
 	if row.visible and !held:
@@ -326,7 +350,7 @@ func _process(delta):
 		var previous=row.focus_index
 		if row.point(ray.global_position,-ray.global_basis.z,delta):
 			pointer.hide()
-			if ray!=head and previous!=row.focus_index:
+			if !studio.aiming and ray!=head and previous!=row.focus_index:
 				hand.trigger_haptic_pulse("haptic",0.0,0.2,0.025,0.0)
 			if down and !row_pressed:
 				row_pressed=true
@@ -334,7 +358,7 @@ func _process(delta):
 			return
 	if row_pressed:return
 	if dome.visible or effects.visible or (ui.player and !ui.controls.visible and (ray==head or ui.stereo==3)):
-		if down:
+		if down and (!effects.visible or !studio.aiming or studio.selected==1):
 			ui.visualizing=false
 			ui.controls.show()
 			ui.idle=0
@@ -360,6 +384,8 @@ func _process(delta):
 
 func choose_room(key):
 	if !key in room.NAMES:return
+	api.save("active_pack",{})
+	studio.apply_pack()
 	api.save("room",key)
 	room.build(key)
 	if ui.current and ui.current[0]=="Settings":ui.go(ui.current,false,true)
@@ -389,6 +415,7 @@ func step_gallery(step):
 func close_gallery():
 	room.global_transform=Transform3D(Basis.IDENTITY,anchor)
 	room.build(api.settings.get_value("app","room","Void"))
+	studio.apply_pack()
 	screen.show()
 
 func hold_book():

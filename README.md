@@ -18,6 +18,10 @@ Use one grip away from a cover to move the screen and two to resize it. Equirect
 
 Save and arrange a personal shelf, browse album sleeves with a floating music deck, walk around framed photos, or hold a book in your left hand. Choose a cinema, living room, outdoor setting or empty space. SyncPlay lets friends join a screening from their own devices and control the same movie together. See the [room and SyncPlay controls](native/README.md#using-the-room).
 
+## VR studio
+
+Open Studio during playback for virtual surround, passthrough placement, reclined viewing, a sleep timer, community room presets and a private LAN theater with voice and tracked gestures. For Live TV, add two independently positioned channels and turn toward a screen to switch audio. See [controls and device requirements](native/README.md#vr-studio).
+
 ## Watch without a connection
 
 Choose **Offline media** at sign-in to browse local files or downloads. Save originals or request smaller H.264 copies of movies, episodes, entire seasons or series. Saved files remain available to everyone using the installation after logout.

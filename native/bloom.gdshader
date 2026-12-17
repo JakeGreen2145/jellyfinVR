@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add, depth_draw_never, fog_disabled;
 uniform vec3 energy;
+#include "res://touch.gdshaderinc"
 uniform float phase;
 uniform float layer;
 varying float hue;
@@ -32,11 +33,12 @@ void vertex() {
 		hue=orbit*1.47+0.14*fold+phase*0.085;
 		distance_fade=0.95;
 	}
+	VERTEX=conduct(VERTEX);
 }
 void fragment() {
 	float line=1.0-abs(2.0*UV2.x-1.0);
 	vec3 rgb=0.5+0.5*cos(TAU*(hue+vec3(0.0,0.32,0.64)));
 	float core=pow(line,15.0);
-	ALBEDO=rgb*rgb*(0.38+energy.y)+vec3(core*0.5);
+	ALBEDO=vec3(color_shift,1.0,2.1-color_shift)*rgb*rgb*(0.38+energy.y)+vec3(core*0.5);
 	ALPHA=(0.06*line+0.25*pow(line,4.0)+0.65*core)*(layer>2.5 ? 1.0 : 0.05+0.90*distance_fade);
 }

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled, cull_disabled;
 uniform vec3 energy;
+#include "res://touch.gdshaderinc"
 uniform float phase;
 varying vec3 glow;
 varying float top;
@@ -29,10 +30,11 @@ void vertex() {
 	glow=mix(glow,vec3(1.0,0.48,0.04),pow(c,8.0));
 	facet=0.35+0.65*abs(dot(normalize(NORMAL.xz+vec2(0.001)),vec2(0.8,0.6)));
 	haze=smoothstep(3.0,17.0,radius);
+	VERTEX=conduct(VERTEX);
 }
 void fragment() {
 	float edge=pow(abs(fract(UV.x*6.0)*2.0-1.0),18.0);
 	float lit=pow(top,4.0)*facet*0.34+edge*top*0.42+pow(top,32.0)*0.55;
 	vec3 color=glow*lit*(0.6+energy.y)+vec3(0.62,0.8,1.0)*pow(top,90.0)*0.6;
-	ALBEDO=mix(color,vec3(0.16,0.036,0.25),haze*0.9);
+	ALBEDO=vec3(color_shift,1.0,2.1-color_shift)*mix(color,vec3(0.16,0.036,0.25),haze*0.9);
 }

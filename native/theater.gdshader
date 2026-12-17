@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, fog_disabled;
 uniform sampler2D panel_texture : source_color, filter_linear, repeat_disable;
 uniform sampler2D depth_map : filter_linear, repeat_disable;
+uniform float brightness=1.0;
 uniform int stereo = 0;
 uniform float strength = 0.014;
 uniform int preview_eye = -1;
@@ -23,5 +24,5 @@ void fragment() {
 		float z=smooth_depth(uv)-0.48;
 		uv.x+=offset*(smooth_depth(uv+vec2(offset*z,0.0))-0.48);
 	}
-	ALBEDO=texture(panel_texture,uv).rgb;
+	ALBEDO=brightness*texture(panel_texture,uv).rgb;
 }

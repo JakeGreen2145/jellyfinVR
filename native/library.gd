@@ -141,6 +141,7 @@ func quick_connect(server):
 	code.text="Code expired"
 
 func signed_out():
+	if studio:studio.social.leave()
 	offline.cancel()
 	party.leave(false)
 	stop_media()
@@ -157,12 +158,16 @@ func logout():
 	signed_out()
 
 func shutdown():
+	if studio:studio.social.leave()
 	offline.cancel()
 	party.leave()
 	stop_media()
 	close_book()
 
 func back():
+	if studio and studio.opened() and !is_instance_valid(keyboard):
+		studio.close()
+		return
 	if is_instance_valid(keyboard):
 		hide_keys()
 		return
@@ -222,6 +227,7 @@ func nav(active):
 	box(page,0,92,1600,1,Color(muted,0.14))
 
 func groups():
+	if vr:button(page,"Private theater",796,125,345,66,studio.social_menu)
 	label(page,"SyncPlay",74,120,1050,72,42,ink,true)
 	if party.group:
 		label(page,party.title+"   ·   "+", ".join(party.participants),74,222,1400,62,26,ink)
@@ -267,6 +273,7 @@ func settings():
 		button(page,["Near","Standard","Far"][j],72+j*222,550,206,65,set_distance.bind(distance),api.settings.get_value("app","distance",2.3)==distance)
 	button(page,"Recenter screen",786,550,273,65,func():center_requested.emit())
 	if vr:
+		button(page,"VR studio",1090,637,333,62,studio.menu,true)
 		var light=api.settings.get_value("app","spill",true)
 		button(page,"Room light: On" if light else "Room light: Off",1090,550,333,65,toggle_spill)
 		for k in 4:

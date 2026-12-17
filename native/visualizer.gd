@@ -7,6 +7,45 @@ var crown
 var materials=[]
 const MODES=["Prism Bloom","Crystal Canyon","Spiral Galaxy","Jellyfish Drift"]
 var active=-1
+var tempo=1.0
+var tint=1.0
+var trails=[]
+var history=[[],[]]
+
+func conduct(points,delta):
+	while trails.size()<2:
+		var line=MeshInstance3D.new()
+		line.mesh=ImmediateMesh.new()
+		var mat=StandardMaterial3D.new()
+		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.vertex_color_use_as_albedo=true
+		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+		line.material_override=mat
+		add_child(line)
+		trails.append(line)
+	for side in 2:
+		var point=points[side]
+		var path=history[side]
+		for sample in path:sample[1]-=delta
+		while path and path[0][1]<=0:path.pop_front()
+		var wand=Vector4.ZERO
+		if point!=null:
+			var local=to_local(point)
+			path.append([local,0.55])
+			wand=Vector4(local.x,local.y,local.z,1)
+		for mat in materials:
+			mat.set_shader_parameter("wand_a" if !side else "wand_b",wand)
+			mat.set_shader_parameter("color_shift",tint)
+		var mesh=trails[side].mesh
+		mesh.clear_surfaces()
+		if path.size()<2:continue
+		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for sample in path:
+			var f=sample[1]/0.55
+			mesh.surface_set_color(Color.from_hsv(fmod(phase+side*0.45+f*0.2,1),0.82,1,f))
+			for signum in [-1,1]:mesh.surface_add_vertex(sample[0]+Vector3.UP*signum*f*(0.016+energy.x*0.05))
+		mesh.surface_end()
 
 func _ready():
 	hide()
@@ -63,6 +102,8 @@ func bloom():
 	materials.append(crown.material_override)
 	add_child(crown)
 func build(mode):
+	trails.clear()
+	history=[[],[]]
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -149,7 +190,7 @@ func update(delta,playing,mode=0):
 	if active!=mode:build(mode)
 	var target=Vector3(band(30,260),band(260,2200),band(2200,14000)) if playing else Vector3.ZERO
 	energy=energy.lerp(target,1.0-exp(-delta*7.5))
-	if playing:phase+=delta*(0.31+0.73*energy.x+0.42*energy.y)
+	if playing:phase+=delta*tempo*(0.31+0.73*energy.x+0.42*energy.y)
 	for mat in materials:
 		mat.set_shader_parameter("phase",phase)
 		mat.set_shader_parameter("energy",energy)

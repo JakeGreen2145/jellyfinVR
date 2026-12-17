@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_add, fog_disabled;
 uniform vec3 energy;
+#include "res://touch.gdshaderinc"
 uniform float phase;
 varying vec3 tint;
 varying float opacity;
@@ -34,5 +35,6 @@ void vertex(){
 	p.xy=mat2(vec2(cos(tilt),sin(tilt)),vec2(-sin(tilt),cos(tilt)))*p.xy;
 	VERTEX=p*scale+vec3(distance_to_center*sin(a),y,-distance_to_center*cos(a));
 	tint=mix(vec3(0.03,0.9,1.0),vec3(0.94,0.11,0.79),fract(id*0.41))*(0.9+energy.y);
+	VERTEX=conduct(VERTEX);
 }
-void fragment(){ALBEDO=tint;ALPHA=opacity;}
+void fragment(){ALBEDO=vec3(color_shift,1.0,2.1-color_shift)*tint;ALPHA=opacity;}
