@@ -3,6 +3,11 @@ extends RefCounted
 # One vector vocabulary for the flat and spatial surfaces. Keep text on every
 # action so the icon is never the only way to discover a command.
 const PATHS={
+	"Picture":"M2 4H22V20H2ZM3 17L9 11 14 16 17 13 21 17M17 8A1 1 0 1 1 15 8A1 1 0 1 1 17 8",
+	"Left":"M15 4L7 12 15 20",
+	"Right":"M9 4L17 12 9 20",
+	"Downloads":"M12 3V15M6 10L12 16 18 10M3 16V21H21V16",
+	"Local files":"M2 6H9L11 8H22V20H2Z",
 	"Home":"M3 10L12 3 21 10V21H15V14H9V21H3Z",
 	"Favorites":"M12 21L4 13C-2 6 7 0 12 7C17 0 26 6 20 13Z",
 	"Search":"M17 17L22 22M18 10A8 8 0 1 1 2 10A8 8 0 1 1 18 10",

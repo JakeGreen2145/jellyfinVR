@@ -53,10 +53,10 @@ func show_photos(photos,index):
 		frame.position=-frame.basis.z*2.7
 		frame.set_meta("index",start+i)
 		frames.append(frame)
-		block(Vector3(0,0,0),Vector3(2.19,5,0.12),"302f37",frame)
+		block(Vector3(0,0,0),Vector3(2.03,1.78,0.12),"171921",frame)
 		block(Vector3(0,0,0.086),Vector3(1.88,1.38,0.07),"a18764",frame)
 		block(Vector3(0,0,0.13),Vector3(1.84,1.34,0.03),"121216",frame)
-		block(Vector3(0,1.13,0.13),Vector3(1.26,0.022,0.12),"f7d5a7",frame)
+		block(Vector3(0,0.91,0.13),Vector3(1.26,0.022,0.12),"f7d5a7",frame)
 		var image=MeshInstance3D.new()
 		frame.add_child(image)
 		image.mesh=QuadMesh.new()

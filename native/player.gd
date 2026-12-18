@@ -146,18 +146,16 @@ func play_item(item,ticks,convert=false):
 		selector.name="World"
 		button(controls,"Music deck",1090,15,215,59,func():emit_signal("deck_requested"))
 	if vr and !audio:
-		var mode=button(controls,["2D","Side by side","Top / bottom"][stereo],1090,15,215,59,cycle_stereo)
-		mode.name="Stereo"
-		var lens=button(controls,["Flat screen","180°","360°"][projection],47,107,234,62,cycle_projection)
-		lens.name="Projection"
-		var convert_depth=button(controls,"2D to 3D",297,107,244,62,convert_stereo)
-		convert_depth.name="Convert"
-		var strength=button(controls,"Depth  "+depth_label(),559,107,262,62,adjust_depth)
-		strength.name="Strength"
+		button(controls,"Picture",1090,15,215,59,toggle_picture).name="Picture"
+		box(controls,986,91,319,362,Color(bg,0.97),26).name="Options"
+		label(controls,"Projection & depth",1014,107,276,46,23,ink,true).name="LensTitle"
+		button(controls,["Flat screen","180°","360°"][projection],1006,166,279,59,cycle_projection).name="Projection"
+		button(controls,["2D","Side by side","Top / bottom"][stereo],1006,237,279,59,cycle_stereo).name="Stereo"
+		button(controls,"2D to 3D",1006,308,279,59,convert_stereo).name="Convert"
+		button(controls,"Depth  "+depth_label(),1006,379,279,59,adjust_depth).name="Strength"
+		toggle_picture()
 	button(controls,"Hide controls",1325,15,228,59,hide_controls)
-	if vr:
-		button(controls,"Studio",838,107,184,62,studio.menu)
-	party_badge=button(controls,"",1040,107,510,62,leave_party)
+	party_badge=button(controls,"",34,200 if audio else 101,510,62,leave_party)
 	refresh_party()
 	wash(controls,0,559,1600,341,Color.TRANSPARENT,Color(0,0,0,0.98),true)
 	box(controls,28,708,1544,171,Color(bg,0.9),27)
@@ -166,16 +164,17 @@ func play_item(item,ticks,convert=false):
 	timeline.max_value=1000
 	timeline.add_theme_stylebox_override("grabber_area",style(accent,5))
 	timeline.value_changed.connect(seek)
-	timestamp=label(controls,"",1290,721,285,54,22,Color.WHITE)
-	pause_button=button(controls,"Pause",423,789,153,70,toggle_play,true)
-	button(controls,"Previous",45,789,163,70,advance.bind(-1))
-	button(controls,"−10 s",223,789,185,70,jump.bind(-10000))
-	button(controls,"+30 s",591,789,166,70,jump.bind(30000))
-	button(controls,"Next",772,789,128,70,advance.bind(1))
-	button(controls,"Audio",915,789,139,70,track.bind(0))
-	button(controls,"Subtitles",1069,789,175,70,track.bind(2))
-	button(controls,"Speed",1259,789,134,70,speed)
-	button(controls,"Volume",1408,789,149,70,volume)
+	timestamp=label(controls,"",1290,721,285,54,22,ink)
+	pause_button=button(controls,"Pause",305,789,176,70,toggle_play,true)
+	round_button(controls,"Previous",62,789,70,advance.bind(-1))
+	button(controls,"−10 s",148,789,141,70,jump.bind(-10000))
+	button(controls,"+30 s",497,789,141,70,jump.bind(30000))
+	round_button(controls,"Next",654,789,70,advance.bind(1))
+	if vr:button(controls,"Studio",746,789,154,70,studio.menu,false,true)
+	button(controls,"Audio",915,789,139,70,track.bind(0),false,true)
+	button(controls,"Subtitles",1069,789,175,70,track.bind(2),false,true)
+	button(controls,"Speed",1259,789,134,70,speed,false,true)
+	button(controls,"Volume",1408,789,149,70,volume,false,true)
 	idle=0
 	last_report=0
 	var sources=item.get("MediaSources",[])
@@ -306,7 +305,13 @@ func cycle_projection():
 	controls.get_node("Projection").text=["Flat screen","180°","360°"][projection]
 	if projection!=0:hide_controls()
 
+func toggle_picture():
+	for key in ["Options","LensTitle","Projection","Stereo","Convert","Strength"]:
+		var node=controls.get_node(key)
+		node.visible=!node.visible
+
 func hide_controls():
+	if controls.has_node("Options") and controls.get_node("Options").visible:toggle_picture()
 	controls.hide()
 
 func report(suffix):

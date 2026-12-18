@@ -67,17 +67,14 @@ func start(is_vr):
 func sign_in():
 	reset()
 	page_changed.emit()
-	var shader=ShaderMaterial.new()
-	shader.shader=preload("res://aurora.gdshader")
-	shader.set_shader_parameter("base",bg)
-	shader.set_shader_parameter("tint",accent)
-	shader.set_shader_parameter("violet",violet)
-	var art=put(page,ColorRect.new(),0,0,1600,900)
-	art.material=shader
-	box(page,820,74,677,765,Color(bg,0.79),36)
-	logo(page,247,209,242)
-	label(page,"Jellyfin",149,469,340,110,93,ink,true)
-	label(page,"VR",508,499,88,63,48,accent,true)
+	pic(page,0,0,1600,900).texture=preload("res://rooms/cinema_hall.jpg")
+	wash(page,0,0,1600,900,Color("06112a88"),Color("050b19fa"))
+	wash(page,0,0,1600,900,Color("080e1b21"),Color("040917dc"),true)
+	var panel=box(page,820,74,677,765,bg,36)
+	panel.add_theme_stylebox_override("panel",style(Color(bg,0.95),36,Color(ink,0.13),2))
+	logo(page,279,215,210)
+	label(page,"Jellyfin",167,443,340,110,93,Color.WHITE,true)
+	label(page,"VR",519,472,88,63,48,Color("39caff"),true)
 	button(page,"Offline media",202,659,382,75,go.bind(["Offline",false],true))
 	var x=886
 	label(page,"Sign in",x,124,560,85,54,ink,true)
@@ -212,21 +209,16 @@ func go(dest,root=false,replace=false):
 				_: listing(dest)
 
 func nav(active):
-	box(page,0,0,1600,92,Color(bg,0.78))
-	logo(page,48,19,54)
-	label(page,"Jellyfin",115,16,144,60,36,ink,true)
-	label(page,"VR",258,24,70,45,23,accent,true)
-	if history: button(page,"‹ Back",315,17,110,58,back,false,true)
-	for entry in [["Home",478,125],["Favorites",613,163],["Live TV",786,138],["Search",934,144],["Settings",1394,156]]:
+	masthead()
+	if history:button(page,"‹ Back",334,17,117,58,back,false,true)
+	for entry in [["Home",460,132],["Favorites",597,169],["Live TV",771,144],["Search",920,145],["Settings",1380,172]]:
 		var key=entry[0]
 		var dest=[key]
-		if key=="Favorites": dest=[key,"/Items?recursive=true&isFavorite=true",0]
-		if key=="Live TV": dest=[key,"/LiveTv/Channels?addCurrentProgram=true",0]
-		button(page,key,entry[1],17,entry[2],58,go.bind(dest,true),false,true)
-		if active==key: box(page,entry[1]+20,74,entry[2]-40,4,accent,2)
-	if vr:button(page,"Shelf",1086,17,132,58,func():shelf_requested.emit(),false,true)
-	button(page,party.title if party.group else "SyncPlay",1230,17,159,58,go.bind(["SyncPlay"]),false,true)
-	box(page,0,92,1600,1,Color(muted,0.14))
+		if key=="Favorites":dest=[key,"/Items?recursive=true&isFavorite=true",0]
+		if key=="Live TV":dest=[key,"/LiveTv/Channels?addCurrentProgram=true",0]
+		tab(key,entry[1],entry[2],active==key,go.bind(dest,true))
+	if vr:tab("Shelf",1070,129,false,func():shelf_requested.emit())
+	tab(party.title if party.group else "SyncPlay",1203,170,active=="SyncPlay",go.bind(["SyncPlay"]))
 
 func groups():
 	if vr:button(page,"Private theater",796,125,345,66,studio.social_menu)
@@ -258,32 +250,48 @@ func join_group(id):
 	elif g==generation:toast("Could not join SyncPlay. Check server permissions.")
 
 func settings():
-	button(page,"Offline media",1150,113,355,60,go.bind(["Offline",false]))
-	label(page,"Settings",72,109,900,65,41,ink,true)
-	label(page,"Theme",72,182,500,46,28,ink,true)
-	var i=0
-	for key in PALETTES:
-		var tile=button(page,"",72+(i%5)*290,243+(i/5)*109,267,98,apply_theme.bind(key))
-		box(tile,6,6,255,86,Color(PALETTES[key][0]),9)
-		box(tile,17,34,30,30,Color(PALETTES[key][2]),15)
-		label(tile,key,57,9,200,80,21,Color(PALETTES[key][3]),true,true)
-		if bg==Color(PALETTES[key][0]):tile.add_theme_stylebox_override("normal",style(accent,12))
-		i+=1
-	label(page,"Screen distance",72,476,540,48,29,ink,true)
-	for j in 3:
-		var distance=[1.8,2.3,3.0][j]
-		button(page,["Near","Standard","Far"][j],72+j*222,550,206,65,set_distance.bind(distance),api.settings.get_value("app","distance",2.3)==distance)
-	button(page,"Recenter screen",786,550,273,65,func():center_requested.emit())
+	label(page,"Settings",72,112,660,65,42,ink,true)
+	button(page,"Offline media",953,116,275,60,go.bind(["Offline",false]))
 	if vr:
-		button(page,"VR studio",1090,637,333,62,studio.menu,true)
-		var light=api.settings.get_value("app","spill",true)
-		button(page,"Room light: On" if light else "Room light: Off",1090,550,333,65,toggle_spill)
+		button(page,"VR studio",1246,116,278,60,studio.menu,true)
+		label(page,"Environment",72,188,580,50,27,ink,true)
 		for k in 4:
 			var key=preload("res://room.gd").NAMES[k]
-			button(page,key,72+k*254,637,238,62,room_requested.emit.bind(key),api.settings.get_value("app","room","Void")==key)
-	else:label(page,"Space to pause   ·   Arrow keys to seek   ·   Escape to go back",72,649,1450,60,24,muted)
-	label(page,api.username+"   ·   "+api.base,72,754,1040,70,24,ink,true)
-	button(page,"Sign out",1250,754,256,70,logout)
+			var selected=api.settings.get_value("app","room","Void")==key
+			var card=button(page,"",72+k*368,249,348,166,room_requested.emit.bind(key))
+			card.add_theme_stylebox_override("normal",style(accent if selected else surface,21))
+			var face=box(card,4,4,340,158,Color("0a1021"),18)
+			face.clip_children=CanvasItem.CLIP_CHILDREN_AND_DRAW
+			if k:
+				pic(face,0,0,340,158).texture=load("res://rooms/"+preload("res://scenery.gd").ROOMS[key][0]+".jpg")
+			else:
+				wash(face,0,0,340,158,Color("433575"),Color("081731"))
+				wash(face,0,0,340,158,Color("1288cd65"),Color.TRANSPARENT,true)
+			wash(face,0,33,340,125,Color.TRANSPARENT,Color("030712f7"),true)
+			label(face,key,22,96,296,52,24,Color.WHITE,true)
+			if selected:
+				box(face,287,16,35,35,accent,18)
+				label(face,"✓",286,14,37,36,23,Color("071527"),true).horizontal_alignment=1
+	label(page,"Theme",72,437,500,45,27,ink,true)
+	var i=0
+	for key in PALETTES:
+		var tile=button(page,"",72+(i%5)*294,492+(i/5)*66,276,56,apply_theme.bind(key))
+		var selected=api.settings.get_value("app","theme","Dark")==key
+		tile.add_theme_stylebox_override("normal",style(Color(PALETTES[key][0]),16,accent if selected else Color(ink,0.15),3 if selected else 1))
+		box(tile,18,17,22,22,Color(PALETTES[key][2]),11)
+		label(tile,key,51,0,219,56,17 if key.length()>17 else 20,Color(PALETTES[key][3]),true,true)
+		i+=1
+	label(page,"Screen distance",72,652,285,60,26,ink,true)
+	for j in 3:
+		var distance=[1.8,2.3,3.0][j]
+		button(page,["Near","Standard","Far"][j],343+j*176,652,163,61,set_distance.bind(distance),api.settings.get_value("app","distance",2.3)==distance)
+	button(page,"Recenter screen",891,652,282,61,func():center_requested.emit())
+	if vr:
+		var light=api.settings.get_value("app","spill",true)
+		button(page,"Room light: On" if light else "Room light: Off",1191,652,333,61,toggle_spill)
+	box(page,72,751,1452,1,Color(ink,0.14))
+	label(page,api.username+"   ·   "+api.base,72,776,1040,66,22,muted)
+	button(page,"Sign out",1268,776,256,66,logout)
 
 func apply_theme(key):
 	api.save("theme",key)
@@ -338,25 +346,32 @@ func home():
 	for key in Upstream.RESUME:
 		var row=Upstream.RESUME[key]
 		sources[key]=[row.label,"/UserItems/Resume?mediaTypes="+row.mediaType+"&limit=16"]
-	for section in home_sections(prefs if prefs is Dictionary else {}):
+	var sections=home_sections(prefs if prefs is Dictionary else {})
+	var featured=[]
+	if "resume" in sections and sources.has("resume"):
+		var response=await api.query(sources.resume[1])
+		if g!=generation:return
+		if response is Dictionary:featured=response.get("Items",[]).filter(func(it):return it.get("MediaType")=="Video")
+	if featured:y=feature(featured)
+	for section in sections:
 		if section in ["smalllibrarytiles","librarybuttons"]:
 			y=shelf(Upstream.LABELS.HeaderMyMedia,views.Items,y,true)
 			continue
 		if !sources.has(section):continue
 		if section in ["livetv","activerecordings"] and !views.Items.any(func(v):return v.get("CollectionType")=="livetv"):continue
 		var source=sources[section]
-		var result=await api.query(source[1])
+		var result={"Items":featured} if section=="resume" and featured else await api.query(source[1])
 		if g!=generation:return
 		if result:
 			var items=result if result is Array else result.get("Items",[])
 			if items:y=shelf(Upstream.LABELS[source[0]],items,y,false,section in ["latestmedia","resumebook"])
 
 func shelf(title,items,y,library=false,poster=false):
-	label(body,title,62,y,1040,55,31,ink,true)
-	if vr:button(body,"Pull closer",1150,y,222,52,row_requested.emit.bind(title,items))
+	shelf_tools(body,title,items,y)
 	var rail=put(body,ScrollContainer.new(),50,y+64,1500,326 if poster else (185 if library else 243))
 	rail.mouse_filter=MOUSE_FILTER_STOP
 	rail.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	rail.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	var row=Control.new()
 	rail.add_child(row)
 	var width=237 if poster else 371
@@ -375,10 +390,10 @@ func card(parent,item,x,y,w,library,poster,items,title=""):
 	var h=255 if poster else (160 if library else 170)
 	var b=button(parent,"",x,y,w,h,open_item.bind(item,items))
 	if vr:b.set_meta("pull_row",[title if title else current[0],items,items.find(item)])
-	var clip=box(b,4,4,w-8,h-8,surface,10)
+	var clip=box(b,3,3,w-6,h-6,surface,16)
 	clip.clip_children=CanvasItem.CLIP_CHILDREN_ONLY
 	if !library:label(clip,item.Name,14,6,w-36,h-12,23,muted,true,true).horizontal_alignment=1
-	api.art(pic(clip,0,0,w-8,h-8),item,512,"Primary" if library or poster else "Backdrop")
+	api.art(pic(clip,0,0,w-6,h-6),item,512,"Primary" if library or poster else "Backdrop")
 	if library:
 		wash(clip,0,0,w-8,h-8,Color(0,0,0,0.15),Color(0,0,0,0.87),true)
 		label(clip,item.Name,17,h-69,w-45,46,29,Color.WHITE,true)
@@ -541,3 +556,77 @@ func toggle(item,key):
 	if g!=generation:return
 	if ok:go(current,false,true)
 	else:toast(api.error)
+
+func shelf_tools(parent,title,items,y,paging=true):
+	label(parent,title,62,y,1040,55,31,ink,true)
+	if vr:
+		var b=button(parent,"Pull closer",1180 if paging else 1332,y,203,54,row_requested.emit.bind(title,items),false,true,19)
+		decorate(b,"Studio",22)
+		b.add_theme_color_override("icon_normal_color",accent)
+		b.add_theme_color_override("font_color",muted)
+
+func spotlight(host,items,index=0):
+	for old in host.get_children():
+		host.remove_child(old)
+		old.queue_free()
+	var item=items[index]
+	var local=api.local_path(item)!=""
+	var ms=int(api.settings.get_value("positions",item.Id,0)) if local else int(item.get("UserData",{}).get("PlaybackPositionTicks",0)/10000.0)
+	var total=int(api.settings.get_value("lengths",item.Id,item.get("Length",0))) if local else int(item.get("RunTimeTicks",0)/10000.0)
+	var bg_image=pic(host,413,0,1187,433)
+	if local:bg_image.name="OfflineArt"
+	api.art(bg_image,item,1600,"Backdrop")
+	wash(host,390,0,845,433,bg,Color(bg,0))
+	wash(host,0,0,1600,152,Color(bg,0.34),Color(bg,0),true)
+	wash(host,0,254,1600,179,Color(bg,0),bg,true)
+	var heading="CONTINUE WATCHING" if ms else "IN THE SPOTLIGHT"
+	if item.get("MediaType")=="Audio":heading="CONTINUE LISTENING" if ms else "NOW IN YOUR LIBRARY"
+	box(host,68,69,26,4,accent,2)
+	label(host,heading,108,49,660,44,18,accent if bg.get_luminance()<0.45 else ink,true)
+	var px=72
+	while px>39 and bold.get_string_size(item.Name,0,-1,px).x>842:px-=3
+	label(host,item.Name,63,96,854,99,px,ink,true)
+	var info=[]
+	if item.get("SeriesName"):info.append(subtitle(item))
+	elif item.get("ProductionYear"):info.append(str(item.ProductionYear))
+	if total>0:
+		var left=maxi(1,ceili((total-ms)/60000.0))
+		info.append(str(left)+" min"+(" left" if ms else ""))
+	if local:
+		info.append(item.get("Quality",item.get("Container","").to_upper()).replace("Up to ","").replace(" kbps target"," kbps"))
+	elif item.get("Genres"):info.append("  /  ".join(item.Genres.slice(0,2)))
+	if !info:info.append(item.get("Type","Video"))
+	label(host,"     ·     ".join(info),69,198,784,46,23,muted)
+	if total>0 and ms>0:
+		box(host,69,267,402,5,Color(ink,0.19),3)
+		box(host,69,267,402*clampf(float(ms)/total,0,1),5,accent,3)
+	var play=button(host,"Resume" if ms else "Play",66,306,216,70,func():play_feature(item,items,ms),true,false,24)
+	decorate(play,"Play",24)
+	var alt=button(host,("Start over" if ms else "Play next") if local else "More info",301,306,212,70,func():
+		if local:play_feature(item if ms else items[(index+1)%items.size()],items,0)
+		else:go(["Details",item]))
+	alt.visible=!local or ms>0 or items.size()>1
+	if items.size()>1:
+		var n=items.size()
+		round_button(host,"Left",1387,312,60,spotlight.bind(host,items,posmod(index-1,n)))
+		round_button(host,"Right",1461,312,60,spotlight.bind(host,items,(index+1)%n))
+		var start=1360-18*n
+		for i in n:
+			var dot=box(host,start+i*18,338,9,9,Color.WHITE if index==i else Color(1,1,1,0.39),5)
+			dot.add_theme_stylebox_override("panel",style(accent if index==i else Color(1,1,1,0.46),6))
+
+func play_feature(item,items,ms):
+	if api.local_path(item):
+		if !FileAccess.file_exists(item.LocalFile):
+			toast("File no longer available")
+			return
+		if party.group:party.leave()
+		items=offline.entries
+	queue=items.filter(func(it):return it.get("MediaType")==item.get("MediaType"))
+	go(["Player",item,ms*10000])
+
+func feature(items):
+	var host=box(body,0,0,1600,433,bg)
+	host.name="Spotlight"
+	spotlight(host,items.slice(0,6))
+	return 443

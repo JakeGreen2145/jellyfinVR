@@ -34,7 +34,7 @@ Select a field in VR to open the keyboard. Choose **Done** before submitting. In
 
 The shelf stays at the same point in the room as you lean. Select several titles in sequence to compare details without filling the Back history. During playback, the arc shows the current chapter and uses server chapter images when available. A seekable video without chapter data gets evenly spaced timestamps. Only selecting a card changes playback position.
 
-In VR, choose the projection that matches the source (flat, equirectangular 180° or 360°) and packing (2D, side-by-side or top/bottom). The chosen view takes over when controls hide. Squeeze the trigger away from the cards to return to the controls. Projection and packing reset for each new video.
+In VR, open **Picture** and choose the projection that matches the source (flat, equirectangular 180° or 360°) and packing (2D, side-by-side or top/bottom). The chosen view takes over when controls hide. Squeeze the trigger away from the cards to return to the controls. Projection and packing reset for each new video.
 
 ## Offline media and downloads
 
@@ -62,9 +62,17 @@ In VR, select the world name beside **Visualizer** to choose an environment. **V
 
 A/X pauses the music. Trigger or B/Y returns to playback controls. Use **Room light** in Settings to switch the ambient glow and screen-driven lighting of the cinema, living room and outdoor surfaces on or off.
 
-For a flat video choose **Depth** to set Low, Medium or High, then **2D to 3D**. Pull the trigger to restore the controls. Choose **Disable 3D** to return to the original picture. For sources already encoded in stereo use the side-by-side or top/bottom setting instead.
+For a flat video open **Picture**, choose **Depth** to set Low, Medium or High, then **2D to 3D**. Pull the trigger to restore the controls. Choose **Disable 3D** to return to the original picture. For sources already encoded in stereo use the side-by-side or top/bottom setting instead.
 
 This experimental mode predicts relative depth at 192 × 108 and samples the video separately for each eye. A compact neural network uses color, image position and contrast at three scales. Its training scenes are synthetic layers with occlusion, textures and atmospheric haze. It can misjudge objects, produce shimmering edges or shift subtitles. It cannot reconstruct hidden detail or reliably recover real-world distances. The checked-in shader weights run on the local GPU. To regenerate them, run `py training/depth.py` with CPU PyTorch 2.6.0. No model download or Python runtime is needed in the installed app.
+
+## Photographic rooms
+
+The cinema, lounge, lakeshore and gallery use [Poly Haven photography](notices/CREDITS.txt). The native renderer maps a single panorama onto a surface displaced by estimated depth. The screen, photos and controls are separate objects. Small head movements reveal parallax. Stay near the original viewpoint for the best result. Walking up to furniture can stretch edges because the photos contain no hidden surfaces. Recenter after changing seats. Void skips the image and depth field entirely.
+
+The app loads only the current environment. Each room contains a 512 × 256 inverse-depth field followed by a 6144 × 3072 JPEG, resized to 4096 × 2048 on Android before texture upload. No model or network access is required at runtime for the scenery.
+
+To regenerate the checked-in assets from this directory, save the tonemapped equirectangular JPGs under `.tools/` using the four basenames in `rooms/`. Put the [Small ONNX model](https://huggingface.co/onnx-community/depth-anything-v2-small/blob/main/onnx/model.onnx) at `.tools/geometry/depth.onnx`. Make `onnxruntime-node@1.22.0` available to Node via NODE_PATH and FFmpeg available on PATH or set FFMPEG to the executable. Run `node bake-rooms.cjs`, then reimport the three menu previews in Godot. This is optional for builds.
 
 ## Using the room
 

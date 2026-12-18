@@ -75,7 +75,15 @@ func tile(col,row,symbol,title,detail,fn,active=false):
 
 func menu():
 	frame("VR studio")
-	ui.wash(overlay,0,0,1600,600,Color(ui.accent,0.085),Color(ui.violet,0),true)
+	var room=ui.api.settings.get_value("app","room","Void")
+	if room!="Void" and preload("res://scenery.gd").ROOMS.has(room):
+		var photo=ui.pic(overlay,0,0,1600,510)
+		photo.texture=load("res://rooms/"+preload("res://scenery.gd").ROOMS[room][0]+".jpg")
+		overlay.move_child(photo,0)
+		photo.modulate.a=0.35
+		var shade=ui.wash(overlay,0,0,1600,510,Color(ui.bg,0.29),ui.bg,true)
+		overlay.move_child(shade,1)
+	else:ui.wash(overlay,0,0,1600,600,Color(ui.accent,0.085),Color(ui.violet,0),true)
 	for i in 3:ui.label(overlay,["Sound & space","Screen placement","Viewing options"][i],85+486*i,142,450,54,26,ui.ink,true)
 	var enabled=ui.api.settings.get_value("app","discrete",true)
 	status_line=tile(0,0,"Audio","Spatial audio",sound.describe() if enabled else "Off  ·  Stereo output",func():ui.api.save("discrete",!enabled);menu(),enabled)

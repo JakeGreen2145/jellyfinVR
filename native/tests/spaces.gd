@@ -25,6 +25,10 @@ func run():
 	for key in room.NAMES:
 		scene.choose_room(key)
 		assert(room.mode==key and (room.get_child_count()==0)==(key=="Void"))
+		if key!="Void":
+			var material=room.materials.panorama
+			assert(material.get_shader_parameter("photograph").get_width()>=4096)
+			assert(material.get_shader_parameter("relief").get_size()==Vector2(512,256))
 		scene.head.rotation.y=1.96 if key=="Cinema" else 0.72
 		await capture(key.replace(" ",""))
 	scene.head.rotation.y=0

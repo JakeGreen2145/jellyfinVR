@@ -119,15 +119,10 @@ func switch_tab(local):
 
 func render(local):
 	var page=ui.page
-	ui.logo(page,48,19,54)
-	ui.label(page,"Jellyfin",115,16,144,60,36,ui.ink,true)
-	ui.label(page,"VR",258,24,70,45,23,ui.accent,true)
-	for i in 2:
-		var x=581+i*218
-		ui.button(page,["Downloads","Local files"][i],x,14,208,65,switch_tab.bind(i==1),false,true,24)
-		if local==(i==1):ui.box(page,x+31,78,146,4,ui.accent,2)
+	ui.masthead()
+	ui.tab("Downloads",567,221,!local,switch_tab.bind(false))
+	ui.tab("Local files",799,213,local,switch_tab.bind(true))
 	ui.button(page,"Home" if ui.api.token else "Sign in",1375,17,168,58,exit_page,false,true)
-	ui.box(page,0,92,1600,1,Color(ui.muted,0.14))
 	var dirs=[]
 	if local:
 		var path=ui.edit(page,"Folder path",folder,62,123,913)
@@ -147,20 +142,25 @@ func render(local):
 	else:
 		entries=saved()
 		var summary="%d saved on this device"%entries.size()
-		status=ui.label(page,error if error else summary,62,115,1200,62,24,ui.muted)
-		if request:ui.button(page,"Cancel",1310,115,216,62,cancel)
-		elif entries:ui.button(page,"Done" if managing else "Manage",1338,116,202,59,toggle_manage,managing)
-	ui.scroll_area(209 if local else 179)
+		status=ui.label(page,error if error else summary,330,16,230,62,17,ui.muted)
+		if request:ui.button(page,"Cancel",1128,17,216,62,cancel)
+		elif entries:ui.button(page,"Done" if managing else "Manage",1152,18,190,59,toggle_manage,managing)
+	ui.scroll_area(209 if local else 96)
 	var y=0
 	if dirs:y=folder_strip(dirs)
 	var resume=[]
 	for item in entries:
 		var pos=ui.api.settings.get_value("positions",item.Id,0)
 		var length=ui.api.settings.get_value("lengths",item.Id,item.get("Length",0))
-		if pos>0:
+		if pos>0 and item.Type in ["Video","Audio"]:
 			if length>0:item.UserData={"PlayedPercentage":100.0*pos/maxf(length,pos+1)}
 			resume.append(item)
-	if resume and !managing:y=media_strip("Continue Playing",resume,y,true)
+	if !local and !managing and resume:
+		y=ui.feature(resume)
+	elif resume and !managing:y=media_strip("Continue Playing",resume,y,true)
+	elif !local and !managing and entries:
+		var picks=entries.filter(func(entry):return entry.Type in ["Audio","Video"])
+		if picks:y=ui.feature(picks)
 	for pair in [["Video","Videos"],["Audio","Music & audiobooks"],["Photo","Photos"],["Book","Books"]]:
 		var group=entries.filter(func(it):return it.Type==pair[0])
 		if group:y=media_strip(pair[1],group,y)
@@ -175,7 +175,7 @@ func toggle_manage():
 	ui.go(["Offline",false],false,true)
 
 func rail(title,count,y,width,height):
-	ui.label(ui.body,title,62,y,1000,56,32,ui.ink,true)
+	if title=="Folders":ui.label(ui.body,title,62,y,1000,56,32,ui.ink,true)
 	var strip=ui.put(ui.body,ScrollContainer.new(),52,y+68,1496,height)
 	strip.mouse_filter=Control.MOUSE_FILTER_STOP
 	strip.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -207,15 +207,15 @@ func media_strip(title,items,y,resume=false):
 	var width=249 if square else 374
 	var height=226 if square else 196
 	var content=rail(title,items.size(),y,width,height+94)
-	if ui.vr and !managing:
-		ui.button(ui.body,"Pull closer",1150,y,222,52,ui.row_requested.emit.bind(title,items))
+	if managing:ui.label(ui.body,title,62,y,1000,56,32,ui.ink,true)
+	else:ui.shelf_tools(ui.body,title,items,y,items.size()*width>1496)
 	for i in items.size():
 		var item=items[i]
 		var x=width*i+7
 		var w=width-20
 		var b=ui.button(content,"",x,4,w,height,confirm_remove.bind(item) if managing else open.bind(item))
 		if ui.vr and !managing:b.set_meta("pull_row",[title,items,i])
-		var clip=ui.box(b,4,4,w-8,height-8,ui.surface,10)
+		var clip=ui.box(b,4,4,w-8,height-8,ui.surface,15)
 		clip.clip_children=CanvasItem.CLIP_CHILDREN_ONLY
 		var gradient=GradientTexture2D.new()
 		gradient.gradient=Gradient.new()

@@ -11,3 +11,12 @@ library versions, notices and licensing details. The runtime includes LGPLv3 com
 Replacement libraries may be substituted alongside the executable or rebuilt into
 the APK by replacing the platform files under addons/godot-vlc/bin and rebuilding.
 VLC sources are available at https://code.videolan.org/videolan/vlc.
+Photographic environments and menu previews (CC0, https://polyhaven.com/license)
+Cinema Hall by Sergej Majboroda https://polyhaven.com/a/cinema_hall
+Wooden Lounge by Greg Zaal https://polyhaven.com/a/wooden_lounge
+Lakeside Night by Greg Zaal and Jarod Guest https://polyhaven.com/a/lakeside_night
+Lebombo by Greg Zaal https://polyhaven.com/a/lebombo
+
+Room depth fields were estimated offline with Depth Anything V2 Small.
+https://huggingface.co/onnx-community/depth-anything-v2-small
+No room depth model weights are bundled.

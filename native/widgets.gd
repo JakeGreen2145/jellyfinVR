@@ -24,10 +24,10 @@ var scroll_position=Vector2.ZERO
 
 func palette(name):
 	var p=PALETTES.get(name,PALETTES.Dark)
-	bg=Color(p[0])
-	surface=Color(p[1])
+	bg=Color("0a0e17") if name=="Dark" else Color(p[0])
+	surface=Color("171e2d") if name=="Dark" else Color(p[1])
 	if bg==surface:surface=bg.lightened(0.1)
-	accent=Color(p[2])
+	accent=Color("32c4ff") if name=="Dark" else Color(p[2])
 	ink=Color(p[3])
 	muted=Color(p[4])
 	violet=Color(p[5])
@@ -102,6 +102,13 @@ func decorate(b,key,px=24):
 	b.expand_icon=true
 	b.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
 
+	if b.has_theme_stylebox_override("normal"):
+		var pad=maxf(6,(b.size.x-bold.get_string_size(b.text,0,-1,b.get_theme_font_size("font_size")).x-px-10)*0.5)
+		for state in ["normal","pressed","hover","focus"]:
+			var skin=b.get_theme_stylebox(state)
+			skin.content_margin_left=pad
+			skin.content_margin_right=pad
+
 func feedback(b,on):
 	if !b.is_inside_tree() or b.disabled:return
 	if b.has_meta("motion"):b.get_meta("motion").kill()
@@ -124,15 +131,15 @@ func button(parent,caption,x,y,w,h,action,primary=false,flat=false,px=22):
 	var icon=caption if caption!="VR studio" else "Studio"
 	if Symbols.PATHS.has(icon) and w>bold.get_string_size(caption,0,-1,px).x+48:decorate(b,icon,mini(px,26))
 	var normal=accent if primary else (Color.TRANSPARENT if flat else surface.lerp(ink,0.038))
-	var base=style(normal,15,Color(ink,0.09),0 if flat or primary else 1)
+	var base=style(normal,roundi(h/2) if caption!="" and h<=80 else 18,Color(ink,0.075),0 if flat or primary else 1)
 	if !flat:
 		base.shadow_color=Color(accent,0.19) if primary else Color(0,0,0,0.14)
-		base.shadow_size=9 if primary else 4
+		base.shadow_size=7 if primary else 0
 		base.shadow_offset=Vector2(0,3)
 	b.add_theme_stylebox_override("normal",base)
-	b.add_theme_stylebox_override("hover",style(accent.lightened(0.14) if primary else surface.lerp(accent,0.3),13,accent,2))
-	b.add_theme_stylebox_override("pressed",style(accent.darkened(0.2),13))
-	b.add_theme_stylebox_override("focus",style(Color.TRANSPARENT,13,accent,3))
+	b.add_theme_stylebox_override("hover",style(accent.lightened(0.14) if primary else surface.lerp(accent,0.19),base.corner_radius_top_left,accent,2))
+	b.add_theme_stylebox_override("pressed",style(accent.darkened(0.2),base.corner_radius_top_left))
+	b.add_theme_stylebox_override("focus",style(Color.TRANSPARENT,base.corner_radius_top_left,accent,3))
 	if w<1100:
 		b.mouse_entered.connect(feedback.bind(b,true))
 		b.mouse_exited.connect(feedback.bind(b,false))
@@ -201,7 +208,7 @@ func reset():
 		remove_child(page)
 		page.queue_free()
 	page=box(self,0,0,1600,900,bg)
-	wash(page,0,0,1600,700,Color(accent,0.065),Color(violet,0),true)
+	wash(page,0,0,1600,745,Color(violet,0.065),Color(accent,0),true)
 	body=page
 	scroller=null
 	scroll_position=Vector2.ZERO
@@ -209,6 +216,7 @@ func reset():
 func scroll_area(top):
 	scroller=put(page,ScrollContainer.new(),0,top,1600,900-top)
 	scroller.mouse_filter=MOUSE_FILTER_STOP
+	scroller.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	scroller.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	body=Control.new()
 	body.custom_minimum_size=Vector2(1580,900-top)
@@ -234,6 +242,38 @@ func toast(message):
 	label(n,message,14,0,952,74,22,ink,true).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	await get_tree().create_timer(3).timeout
 	if is_instance_valid(n): n.queue_free()
+
+func masthead():
+	box(page,0,0,1600,96,bg)
+	logo(page,56,20,52)
+	label(page,"Jellyfin",123,16,137,62,36,ink,true)
+	var tag=box(page,260,31,50,32,Color(accent,0.16),9)
+	label(tag,"VR",0,0,50,32,18,accent if bg.get_luminance()<0.5 else ink,true).horizontal_alignment=1
+	box(page,0,95,1600,1,Color(ink,0.08))
+
+func tab(title,x,w,active,fn):
+	var b=button(page,title,x,16,w,63,fn,false,true,22)
+	b.add_theme_color_override("font_color",ink if active else muted)
+	b.add_theme_color_override("icon_normal_color",accent if active else muted)
+	if active:
+		b.get_theme_stylebox("normal").bg_color=Color(accent,0.12)
+		box(page,x+w/2-17,91,34,4,accent,2)
+	return b
+
+func round_button(parent,key,x,y,diameter,fn,solid=false):
+	var b=button(parent,"",x,y,diameter,diameter,fn)
+	var tint=Color.WHITE if solid else Color("162030e8")
+	b.add_theme_stylebox_override("normal",style(tint,diameter/2,Color(1,1,1,0.13),1))
+	b.add_theme_stylebox_override("hover",style(accent,diameter/2,Color.WHITE,2))
+	b.add_theme_stylebox_override("focus",style(Color.TRANSPARENT,diameter/2,accent,2))
+	b.add_theme_stylebox_override("pressed",style(accent.darkened(0.2),diameter/2))
+	var size=roundi(diameter*0.47)
+	var symbol=pic(b,(diameter-size)/2,(diameter-size)/2,size,size,true)
+	symbol.texture=Symbols.get_icon(key)
+	symbol.modulate=Color("0d1421") if solid else Color.WHITE
+	symbol.name="Glyph"
+	b.accessibility_name=key
+	return b
 
 func duration(seconds):
 	var s=int(maxf(0,seconds))

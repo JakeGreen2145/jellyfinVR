@@ -25,7 +25,11 @@ func run():
 	disk.open(clip)
 	await create_timer(1.3).timeout
 	assert(ui.player.is_playing())
+	assert(!ui.controls.get_node("Projection").visible)
+	ui.controls.get_node("Picture").pressed.emit()
+	assert(ui.controls.get_node("Strength").visible)
 	ui.hide_controls()
+	assert(!ui.controls.get_node("Options").visible)
 	await create_timer(0.3).timeout
 	ui.toggle_play()
 	ui.hide_controls()
