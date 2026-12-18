@@ -51,7 +51,7 @@ func close():
 
 func frame(title):
 	close()
-	overlay=ui.box(ui.page,0,0,1600,900,Color(ui.bg,0.98))
+	overlay=ui.box(ui.page,0,0,1600,900,ui.bg)
 	overlay.mouse_filter=Control.MOUSE_FILTER_STOP
 	ui.label(overlay,title,90,52,1070,78,44,ui.ink,true)
 	ui.button(overlay,"Done",1260,57,240,66,close,true)
@@ -60,23 +60,50 @@ func frame(title):
 func action(text,x,y,fn,enabled=false):
 	return ui.button(overlay,text,90+x*475,199+y*110,450,86,fn,enabled)
 
+var status_line
+
+func tile(col,row,symbol,title,detail,fn,active=false):
+	var b=ui.button(overlay,"",82+col*486,213+row*117,458,100,fn)
+	var color=ui.accent if ui.bg.get_luminance()<0.5 else ui.ink
+	if active:b.add_theme_stylebox_override("normal",ui.style(ui.surface.lerp(ui.accent,0.15),17,ui.accent,2))
+	ui.box(b,21,22,56,56,Color(color,0.11),18)
+	var icon=ui.pic(b,33,34,32,32,true)
+	icon.texture=ui.Symbols.get_icon(symbol)
+	icon.modulate=color
+	ui.label(b,title,96,12,350,42,23,ui.ink,true)
+	return ui.label(b,detail,96,51,350,35,19,ui.muted)
+
 func menu():
 	frame("VR studio")
-	var mode=ui.api.settings.get_value("app","surround",0)
-	action(["Stereo","Virtual 5.1","Virtual 7.1"][mode],0,0,func():ui.api.save("surround",(mode+1)%3);menu(),mode>0)
-	action("Passthrough  ·  "+("On" if mixed else "Off"),1,0,toggle_mixed,mixed)
-	action("Save wall position",2,0,save_wall)
-	action("Follow head tilt" if !reclined else "Level screen",0,1,align.bind(!reclined),reclined)
-	action("Ceiling screen",1,1,ceiling)
-	action("Restore wall position",2,1,restore_wall)
-	action("Sleep  ·  "+(str(ceili(sleep_time/60.0))+" min" if sleep_time else "Off"),0,2,cycle_sleep,sleep_time>0)
-	action("Community environments",1,2,community)
-	action("Private theater",2,2,social_menu,social.invite!="")
-	if ui.player and ui.playing.Type=="TvChannel":action("Sports lounge",0,3,channels)
-	if ui.player and ui.playing.get("MediaType")=="Audio":action("Open visualizer",0,3,func():close();ui.visualize())
-	action("Recenter",1,3,func():close();main.recenter())
-	ui.label(overlay,"Pinch to select   ·   Pinch with both hands to resize   ·   Raise your left palm for playback",94,706,1440,68,25,ui.muted)
-	ui.label(overlay,"Virtual surround uses a stereo upmix. Wall positions use the headset’s current tracking space.",94,773,1430,54,21,ui.muted)
+	ui.wash(overlay,0,0,1600,600,Color(ui.accent,0.085),Color(ui.violet,0),true)
+	for i in 3:ui.label(overlay,["Sound & space","Screen placement","Viewing options"][i],85+486*i,142,450,54,26,ui.ink,true)
+	var enabled=ui.api.settings.get_value("app","discrete",true)
+	status_line=tile(0,0,"Audio","Spatial audio",sound.describe() if enabled else "Off  ·  Stereo output",func():ui.api.save("discrete",!enabled);menu(),enabled)
+	tile(0,1,"Passthrough","Passthrough","On  ·  Show virtual room" if mixed else "See your surroundings",toggle_mixed,mixed)
+	tile(0,2,"Community","Community rooms","Install or switch presets",community)
+	tile(0,3,"Private","Private theater","Manage screening" if social.invite else "Host or join friends",social_menu,social.invite!="")
+	tile(1,0,"Recenter","Recenter","Bring screen in front of you",func():close();main.recenter())
+	tile(1,1,"Save","Save position","Remember this wall",save_wall)
+	tile(1,2,"Follow","Restore position","Recall saved placement" if ui.api.settings.has_section_key("app","wall") else "Save a position first",restore_wall)
+	tile(1,3,"Studio","Distance",str(ui.api.settings.get_value("app","distance",2.3))+" m  ·  Change",cycle_distance)
+	tile(2,0,"Follow","Level screen" if reclined else "Follow head tilt","Return to horizon" if reclined else "Align to your posture",align.bind(!reclined),reclined)
+	tile(2,1,"Ceiling","Ceiling screen","Watch lying down",ceiling)
+	tile(2,2,"Sleep","Sleep timer",str(ceili(sleep_time/60.0))+" min  ·  Change" if sleep_time else "Off  ·  Set duration",cycle_sleep,sleep_time>0)
+	if ui.player and ui.playing.Type=="TvChannel":tile(2,3,"Live TV","Sports lounge","Add up to two channels",channels)
+	elif ui.player and ui.playing.get("MediaType")=="Audio":tile(2,3,"Visualizer","Visualizer",ui.VISUALIZERS[ui.visualizer_mode],func():close();ui.visualize())
+	else:
+		var spill=ui.api.settings.get_value("app","spill",true)
+		tile(2,3,"Visualizer","Screen lighting","On  ·  Follows picture" if spill else "Off",func():ui.api.save("spill",!spill);menu(),spill)
+	ui.box(overlay,86,712,1429,1,Color(ui.ink,0.16))
+	ui.label(overlay,"Grip to move     ·     Hold both grips to resize     ·     Tap grip to recenter",86,732,1429,48,23,ui.ink,true)
+	ui.label(overlay,"With hands, pinch to select or stretch with both hands. Raise your left palm for playback controls.",86,782,1429,48,21,ui.muted)
+
+func cycle_distance():
+	var distances=[1.8,2.3,3.0]
+	var current=ui.api.settings.get_value("app","distance",2.3)
+	ui.api.save("distance",distances[(distances.find(current)+1)%3])
+	main.place(-main.screen.global_basis.z.normalized(),main.screen.scale.x)
+	menu()
 
 func toggle_mixed():
 	var xr=XRServer.find_interface("OpenXR")
@@ -293,9 +320,8 @@ func update(delta):
 	mic_badge.visible=social.mic!=null and !opened()
 	sample()
 	var video=ui.player and ui.playing.get("MediaType")=="Video" and ui.playing.Type!="TvChannel"
-	var layout=ui.api.settings.get_value("app","surround",0) if video else 0
-	sound.configure(ui.player if layout else null,layout)
-	sound.update(main.screen)
+	sound.update(main,ui.player if video else null)
+	if opened() and is_instance_valid(status_line) and ui.api.settings.get_value("app","discrete",true):status_line.text=sound.describe()
 	lounge.update(delta)
 	if main.effects.visible:
 		var points=[null,null]

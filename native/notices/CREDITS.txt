@@ -5,6 +5,7 @@ https://creativecommons.org/licenses/by-sa/4.0/
 Inter © The Inter Project Authors, SIL OFL 1.1.
 Godot Engine 4.6.3, MIT. Third-party notices at https://godotengine.org/license/
 godot-vlc v1.4.1, LGPL 2.1 or later, with dynamically linked VLC and its dependencies.
+The modified extension preserves discrete 5.1 and 7.1 audio. Its source changes and build script are at https://github.com/JakeGreen2145/jellyfinVR/tree/vr/native (spatial.patch, spatial.rs, build-audio.sh).
 See https://github.com/xiSage/godot-vlc/tree/v1.4.1 for source, build instructions,
 library versions, notices and licensing details. The runtime includes LGPLv3 components.
 Replacement libraries may be substituted alongside the executable or rebuilt into

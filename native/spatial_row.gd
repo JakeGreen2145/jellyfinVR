@@ -221,7 +221,7 @@ func paint(tile,index):
 		var artwork=ui.pic(jacket,6,6,468,468)
 		artwork.set_meta("redraw_once",true)
 		ui.api.art(artwork,entry,512)
-		ui.box(jacket,6,380,468,94,Color(0,0,0,0.84))
+		ui.wash(jacket,6,302,468,172,Color(0,0,0,0),Color(0,0,0,0.99),true)
 		ui.label(jacket,entry.Name,23,385,430,45,29,Color.WHITE,true)
 		ui.label(jacket,ui.subtitle(entry),23,430,330,37,22,Color.LIGHT_GRAY)
 		tile.set_meta("frame",jacket)
@@ -284,7 +284,7 @@ func point(origin,direction,delta):
 	var nearest=INF
 	for tile in cards:
 		var index=tile.get_meta("index")
-		var desired=RADIUS-(0.062 if index==focus_index else 0.0)
+		var desired=RADIUS-(0.084 if index==focus_index else 0.0)
 		tile.position=-tile.basis.z*lerpf(tile.position.length(),desired,1-exp(-16*delta))
 		var hit=Plane(Vector3.BACK,0).intersects_ray(tile.to_local(origin),tile.global_basis.inverse()*direction)
 		if hit==null or abs(hit.x)>WIDTH*0.5 or abs(hit.y)>(WIDTH if sleeves else HEIGHT)*0.5:continue

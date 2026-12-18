@@ -26,6 +26,8 @@ tar.exe -xf .tools/export_templates.tpz -C .tools templates/windows_release_x86_
 if ($LASTEXITCODE) {throw "Template extraction failed"}
 tar.exe -xf .tools/vlc.zip
 if ($LASTEXITCODE) {throw "VLC extraction failed"}
+wsl.exe --exec bash ./build-audio.sh
+if ($LASTEXITCODE) {throw "Discrete audio extension build failed"}
 New-Item -ItemType File -Force .tools/_sc_ | Out-Null
 $jdk=(Get-Item .tools/jdk-17*).FullName.Replace('\','/')
 $sdk=if ($env:ANDROID_HOME) {$env:ANDROID_HOME} else {"$env:LOCALAPPDATA/Android/Sdk"}

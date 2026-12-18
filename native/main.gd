@@ -8,6 +8,7 @@ var panel: SubViewport
 var pointer: Panel
 var hands=[]
 var active_hand
+var hovered
 var held=false
 var last=Vector2.ZERO
 var row
@@ -176,6 +177,9 @@ func button(key,hand):
 			ui.visualizing=false
 			ui.controls.show()
 			return
+		if studio.opened():
+			ui.back()
+			return
 		if room.gallery:close_gallery()
 		elif deck or book_held:
 			restore_panel()
@@ -287,6 +291,7 @@ func update_cinema(delta):
 	screen.material_override.set_shader_parameter("strength",ui.depth_amount)
 	var reactive=room.visible and ui.player and api.settings.get_value("app","spill",true)
 	for material in room.materials.values():
+		material.set_shader_parameter("origin",room.global_position)
 		if material.get_shader_parameter("reactive")!=reactive:
 			material.set_shader_parameter("reactive",reactive)
 			material.set_shader_parameter("screen_light",panel.get_texture() if reactive else null)
@@ -357,7 +362,7 @@ func _process(delta):
 				row.select_focused()
 			return
 	if row_pressed:return
-	if dome.visible or effects.visible or (ui.player and !ui.controls.visible and (ray==head or ui.stereo==3)):
+	if dome.visible or effects.visible or (ui.player and !ui.controls.visible and (down or ray==head or ui.stereo==3)):
 		if down and (!effects.visible or !studio.aiming or studio.selected==1):
 			ui.visualizing=false
 			ui.controls.show()
@@ -368,6 +373,8 @@ func _process(delta):
 	pointer.visible=hit!=null and abs(hit.x)<=1.6 and abs(hit.y)<=0.9
 	if pointer.visible:
 		var pos=Vector2(800+hit.x*500,450-hit.y*500)
+		if !held and last.distance_to(pos)<24 and !down:
+			pos=last.lerp(pos,1.0-exp(-delta*38.0))
 		pointer.position=pos-Vector2(9,9)
 		var motion=InputEventMouseMotion.new()
 		motion.relative=pos-last
@@ -376,8 +383,16 @@ func _process(delta):
 		motion.button_mask=MOUSE_BUTTON_MASK_LEFT if held else 0
 		last=pos
 		panel.push_input(motion,true)
-		if ray!=head:
-			ui.scroll_by(Vector2(stick.x,-stick.y)*delta*1100)
+		var target=panel.gui_get_hovered_control()
+		var actionable=target is BaseButton or target is LineEdit or target is Range
+		if target!=hovered:
+			hovered=target
+			if actionable and !studio.aiming and ray!=head and !held and pointer.modulate.a>0:
+				hand.trigger_haptic_pulse("haptic",0.0,0.13,0.014,0.0)
+		pointer.pivot_offset=Vector2(9,9)
+		pointer.scale=Vector2.ONE*(0.7 if down else (1.2 if actionable else 0.92))
+		if ray!=head and !studio.opened() and stick.length()>0.23:
+			ui.scroll_by(Vector2(stick.x,-stick.y)*stick.length()*delta*1250)
 	if down!=held and (!down or pointer.visible):
 		held=down
 		click(MOUSE_BUTTON_LEFT,held)

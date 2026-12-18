@@ -13,7 +13,7 @@ find "$app/libexec" -type f -exec chmod 755 {} +
 install -m644 mark.svg "$staging/usr/share/icons/hicolor/scalable/apps/jellyfin-vr.svg"
 cat > "$staging/DEBIAN/control" <<'CONTROL'
 Package: jellyfin-vr
-Version: 0.7.0
+Version: 0.8.0
 Architecture: amd64
 Section: video
 Priority: optional

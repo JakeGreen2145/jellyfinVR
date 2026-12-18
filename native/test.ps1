@@ -7,7 +7,17 @@ if ($LASTEXITCODE) {throw 'Unable to generate test clip'}
 if ($LASTEXITCODE) {throw 'Unable to generate test image'}
 & $FFmpeg -loglevel error -f lavfi -i 'sine=frequency=220:duration=22' -af 'volume=0.001' -ac 2 -ar 48000 -c:a aac -y .tools/test.m4a
 if ($LASTEXITCODE) {throw 'Unable to generate audio-only fixture'}
-& $FFmpeg -loglevel error -i .tools/test.mp4 -f lavfi -i 'sine=frequency=500:duration=10' -map 0:v -map 1:a -af 'volume=0.01' -ac 2 -ar 48000 -c:v copy -c:a aac -y .tools/tone7.mp4
+foreach ($n in 6,8) {
+    $pulse=foreach ($i in 0..($n-1)) {
+        $start=1000+500*$i
+        $end=$start+320
+        "0.012*sin(2*PI*70*t)*between(t*1000\,$start\,$end)"
+    }
+    $src="aevalsrc="+($pulse -join '|')+":s=48000:c=$($n-1).1:d=8"
+    & $FFmpeg -loglevel error -i .tools/test.mp4 -f lavfi -i $src -map 0:v -map 1:a -c:v copy -c:a flac -y ".tools/discrete$n.mkv"
+    if ($LASTEXITCODE) {throw 'Unable to generate channel test'}
+}
+& $FFmpeg -loglevel error -i .tools/test.mp4 -f lavfi -i 'aevalsrc=0|0|0.001*sin(2*PI*500*t)|0|0|0:s=48000:c=5.1:d=10' -map 0:v -map 1:a -c:v copy -c:a flac -y .tools/center.mkv
 if ($LASTEXITCODE) {throw 'Unable to generate spatial audio fixture'}
 $fixture=Start-Process node -ArgumentList 'tests/fixture.cjs' -WindowStyle Hidden -RedirectStandardOutput .tools/requests.log -RedirectStandardError .tools/fixture.err -PassThru
 try {

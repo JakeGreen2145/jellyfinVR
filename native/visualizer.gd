@@ -110,7 +110,7 @@ func build(mode):
 	materials.clear()
 	crown=null
 	active=mode
-	if mode:
+	if mode>=0:
 		var sky=MeshInstance3D.new()
 		sky.mesh=SphereMesh.new()
 		sky.mesh.radius=30

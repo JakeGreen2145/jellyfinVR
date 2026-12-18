@@ -7,13 +7,14 @@ func run():
 	main.head.position=Vector3(0,1.6,0)
 	var api=main.api
 	api.persist=false
-	api.save("surround",2)
+	api.save("discrete",true)
 	var ui=main.ui
-	var clip=ui.offline.item_for(ProjectSettings.globalize_path("res://.tools/tone7.mp4"))
+	var clip=ui.offline.item_for(ProjectSettings.globalize_path("res://.tools/center.mkv"))
 	var effect=AudioEffectCapture.new()
 	AudioServer.add_bus_effect(0,effect)
 	ui.go(["Player",clip,0])
 	await create_timer(1.2).timeout
+	assert(ui.player.decoded_channels()==6)
 	ui.hide_controls()
 	for angle in [0.0,1.57,-1.57]:
 		main.head.rotation.y=angle
@@ -29,6 +30,19 @@ func run():
 		elif angle<0:assert(power.x>2*power.y)
 		else:assert(abs(power.x-power.y)<power.length()*0.15)
 	main.head.rotation.y=0
+	for count in [6,8]:
+		var video=ui.offline.item_for(ProjectSettings.globalize_path("res://.tools/discrete%d.mkv"%count))
+		ui.go(["Player",video,0])
+		var order=[]
+		for step in 108:
+			await create_timer(0.05).timeout
+			var peaks=ui.player.channel_peaks()
+			for i in 8:
+				if peaks[i]>0.006 and (order.is_empty() or order.back()!=i):order.append(i)
+			if order.size()>=count:break
+		print("Decoded ",ui.player.decoded_channels()," channels, routing ",order)
+		assert(ui.player.decoded_channels()==count)
+		assert(order==([0,1,6,7,2,3] if count==6 else [0,1,6,7,4,5,2,3]))
 	var song=ui.offline.item_for(ProjectSettings.globalize_path("res://.tools/test.m4a"))
 	ui.go(["Player",song,0])
 	ui.visualize()

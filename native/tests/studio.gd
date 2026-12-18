@@ -84,18 +84,14 @@ func run():
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://layout-test.mp4"))
 	var clip=ui.offline.item_for(ProjectSettings.globalize_path("res://.tools/test.mp4"))
 	clip.Name="Trip VR180 SBS"
-	api.save("surround",1)
+	api.save("discrete",true)
 	ui.go(["Player",clip,0])
 	await create_timer(1.25).timeout
 	ui.hide_controls()
 	await create_timer(0.3).timeout
-	assert(main.dome.visible and ui.stereo==1 and s.sound.speakers.size()==6)
-	var decoded=s.sound.mix(PackedVector2Array([Vector2.ONE,Vector2(1,-1)]))
-	assert(decoded[2][0].x>decoded[1][0].x and decoded[4][1].x>0)
-	api.save("surround",2)
-	await create_timer(0.25).timeout
-	assert(s.sound.speakers.size()==8 and s.sound.capture.get_pushed_frames()>0)
-	assert(s.sound.speakers[2].global_position.is_equal_approx(main.screen.global_position))
+	assert(main.dome.visible and ui.stereo==1 and s.sound.channels==2)
+	assert(s.sound.describe()=="Stereo track" and s.sound.stage.size()==16)
+	assert(is_zero_approx(s.sound.stage[12]) and s.sound.stage[13]<-0.99)
 	s.wrist.show()
 	s.wrist.global_position=Vector3(0,1.37,-0.4)
 	s.hand_sample(0,s.wrist.global_position,s.wrist.global_position)

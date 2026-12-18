@@ -1,0 +1,228 @@
+diff --git a/src/vlc_media_player.rs b/src/vlc_media_player.rs
+index 058834c..caab08c 100644
+--- a/src/vlc_media_player.rs
++++ b/src/vlc_media_player.rs
+@@ -23,6 +23,7 @@ mod internal_audio_stream;
+ pub mod internal_audio_stream_playback;
+ mod list_player;
+ mod output_sink;
++mod spatial;
+ mod software_video;
+ mod stall_watch;
+ mod time_watch;
+@@ -462,7 +463,7 @@ impl IControl for VlcMediaPlayer {
+         let audio_rb = HeapRb::new(mix_rate as usize * 5);
+         let (audio_rb_prod, audio_rb_cons) = audio_rb.split();
+         let output_sink = output_sink::OutputSink::new(video_tx, audio_rb_prod);
+-        let audio_stream = InternalAudioStream::create(audio_rb_cons);
++        let audio_stream = InternalAudioStream::create(audio_rb_cons, spatial::Renderer::new(output_sink.stage.clone(), mix_rate));
+         audio_player.set_stream(&audio_stream.upcast::<AudioStream>());
+         Self {
+             base,
+@@ -681,6 +682,30 @@ impl Drop for VlcMediaPlayer {
+ #[allow(clippy::unnecessary_cast)]
+ #[godot_api]
+ impl VlcMediaPlayer {
++    #[func]
++    fn set_spatial_stage(&self, directions: PackedFloat32Array) {
++        let stage=&self.output_sink.stage;
++        for (slot,&v) in stage.directions.iter().zip(directions.as_slice()) {
++            if v.is_finite() {slot.store(v.clamp(-1.,1.).to_bits(), std::sync::atomic::Ordering::Relaxed);}
++        }
++        stage.registered.store(true, std::sync::atomic::Ordering::Relaxed);
++        stage.enabled.store(directions.len()==16, std::sync::atomic::Ordering::Relaxed);
++    }
++
++    #[func]
++    fn decoded_channels(&self) -> i32 {
++        self.output_sink.stage.channels.load(std::sync::atomic::Ordering::Relaxed) as i32
++    }
++
++    #[func]
++    fn channel_peaks(&self) -> PackedFloat32Array {
++        let mut out=PackedFloat32Array::new();
++        for slot in &self.output_sink.stage.peaks {
++            out.push(f32::from_bits(slot.swap(0,std::sync::atomic::Ordering::Relaxed)));
++        }
++        out
++    }
++
+     #[constant]
+     const STATE_NOTHING_SPECIAL: i32 = libvlc_state_t_libvlc_NothingSpecial as i32;
+     #[constant]
+diff --git a/src/vlc_media_player/audio_callbacks.rs b/src/vlc_media_player/audio_callbacks.rs
+index e5b6cdd..2959d3c 100644
+--- a/src/vlc_media_player/audio_callbacks.rs
++++ b/src/vlc_media_player/audio_callbacks.rs
+@@ -23,7 +23,7 @@ use std::{
+     sync::atomic::{AtomicU32, Ordering},
+ };
+
+-use godot::classes::native::AudioFrame;
++use super::spatial::Frame;
+ use ringbuf::{HeapProd, traits::Producer};
+
+ use super::output_sink::OutputSink;
+@@ -69,7 +69,7 @@ pub(crate) fn record_mix_rate(rate: u32) {
+ /// `data` has to be an address from `OutputSink::leak`.
+ unsafe fn with_audio_sink(
+     data: *mut c_void,
+-    run: impl FnOnce(&mut HeapProd<AudioFrame>, &OutputSink),
++    run: impl FnOnce(&mut HeapProd<Frame>, &OutputSink),
+ ) {
+     let sink = unsafe { OutputSink::from_opaque(data) };
+     if sink.is_closed() || !sink.is_accepting() {
+@@ -90,23 +90,24 @@ pub(super) unsafe extern "C" fn audio_play_callback(
+     count: c_uint,
+     _pts: i64,
+ ) {
++    let channels=unsafe { OutputSink::from_opaque(data) }.stage.channels.load(Ordering::Relaxed) as usize;
++    if !matches!(channels,2|6|8) { return; }
+     let samples = unsafe {
+-        slice_from_raw_parts(samples as *const f32, count as usize * 2)
++        slice_from_raw_parts(samples as *const f32, count as usize * channels)
+             .as_ref()
+             .unwrap()
+     };
+     unsafe {
+         with_audio_sink(data, |rb_prod, sink| {
+-            // The ring holds five seconds of stereo audio. A block that finds it full
++            // The ring holds five seconds of complete audio frames. A block that finds it full
+             // arrives while nothing has been taking audio out of it for that long --
+             // a paused node, a stalled output -- so the block is dropped rather than
+             // queueing audio that is already late. That is recorded, not printed: this
+             // runs on libvlc's thread, and the frame that can print is the node's.
+             let mut dropped = false;
+             for i in 0..count as usize {
+-                let left = samples[i * 2];
+-                let right = samples[i * 2 + 1];
+-                let frame = AudioFrame { left, right };
++                let mut frame=Frame {pcm:[0.;8],count:channels};
++                frame.pcm[..channels].copy_from_slice(&samples[i*channels..(i+1)*channels]);
+                 if rb_prod.try_push(frame).is_err() {
+                     dropped = true;
+                     break;
+@@ -158,7 +159,9 @@ pub(super) unsafe extern "C" fn audio_setup_callback(
+     unsafe {
+         format.copy_from(c"FL32".as_ptr(), 5);
+         *rate = MIX_RATE.load(Ordering::Relaxed) as c_uint;
+-        *channels = 2;
++        let stage=&OutputSink::from_opaque(*_opaque).stage;
++        if !stage.registered.load(Ordering::Relaxed) || !matches!(*channels,6|8) { *channels=2; }
++        stage.channels.store(*channels as u8, Ordering::Relaxed);
+         0
+     }
+ }
+diff --git a/src/vlc_media_player/internal_audio_stream.rs b/src/vlc_media_player/internal_audio_stream.rs
+index 35b392b..a11b2c9 100644
+--- a/src/vlc_media_player/internal_audio_stream.rs
++++ b/src/vlc_media_player/internal_audio_stream.rs
+@@ -18,7 +18,7 @@
+ */
+
+ use godot::{
+-    classes::{AudioStream, AudioStreamPlayback, IAudioStream, native::AudioFrame},
++    classes::{AudioStream, AudioStreamPlayback, IAudioStream},
+     prelude::*,
+ };
+ use ringbuf::HeapCons;
+@@ -33,8 +33,8 @@ pub struct InternalAudioStream {
+ }
+
+ impl InternalAudioStream {
+-    pub fn create(rb_cons: HeapCons<AudioFrame>) -> Gd<Self> {
+-        let playback = InternalAudioStreamPlayback::create(rb_cons);
++    pub fn create(rb_cons: HeapCons<super::spatial::Frame>, renderer: super::spatial::Renderer) -> Gd<Self> {
++        let playback = InternalAudioStreamPlayback::create(rb_cons, renderer);
+         Gd::from_init_fn(|base| Self { base, playback })
+     }
+ }
+diff --git a/src/vlc_media_player/internal_audio_stream_playback.rs b/src/vlc_media_player/internal_audio_stream_playback.rs
+index a6c19bb..a937741 100644
+--- a/src/vlc_media_player/internal_audio_stream_playback.rs
++++ b/src/vlc_media_player/internal_audio_stream_playback.rs
+@@ -20,7 +20,7 @@
+ use std::ptr::slice_from_raw_parts_mut;
+
+ use godot::{
+-    classes::{AudioStreamPlayback, IAudioStreamPlayback, native::AudioFrame},
++    classes::{AudioStreamPlayback, IAudioStreamPlayback},
+     prelude::*,
+ };
+ use ringbuf::{HeapCons, traits::Consumer};
+@@ -29,16 +29,17 @@ use ringbuf::{HeapCons, traits::Consumer};
+ #[class(base=AudioStreamPlayback, no_init, internal)]
+ pub struct InternalAudioStreamPlayback {
+     base: Base<AudioStreamPlayback>,
+-    rb_cons: HeapCons<AudioFrame>,
++    rb_cons: HeapCons<super::spatial::Frame>, renderer: super::spatial::Renderer,
+ }
+
+ impl InternalAudioStreamPlayback {
+-    pub fn create(rb_cons: HeapCons<AudioFrame>) -> Gd<Self> {
+-        Gd::from_init_fn(|base| Self { base, rb_cons })
++    pub fn create(rb_cons: HeapCons<super::spatial::Frame>, renderer: super::spatial::Renderer) -> Gd<Self> {
++        Gd::from_init_fn(|base| Self { base, rb_cons, renderer })
+     }
+
+     pub fn clear_buffer(&mut self) {
+         self.rb_cons.clear();
++        self.renderer.clear();
+     }
+ }
+
+@@ -54,13 +55,16 @@ impl IAudioStreamPlayback for InternalAudioStreamPlayback {
+             let buffer_slice = slice_from_raw_parts_mut(buffer.ptr(), frames as usize)
+                 .as_mut()
+                 .unwrap();
++            self.renderer.begin();
+             for (i, item) in buffer_slice.iter_mut().enumerate() {
+                 if let Some(frame) = self.rb_cons.try_pop() {
+-                    *item = frame;
++                    *item = self.renderer.render(frame);
+                 } else {
++                    self.renderer.end();
+                     return i as i32;
+                 }
+             }
++            self.renderer.end();
+             frames
+         }
+     }
+diff --git a/src/vlc_media_player/output_sink.rs b/src/vlc_media_player/output_sink.rs
+index 3fc482b..528a3a8 100644
+--- a/src/vlc_media_player/output_sink.rs
++++ b/src/vlc_media_player/output_sink.rs
+@@ -53,14 +53,14 @@ use std::{
+ };
+
+ use godot::{
+-    classes::{Image, native::AudioFrame},
++    classes::Image,
+     prelude::*,
+ };
+ use ringbuf::HeapProd;
+
+ /// One audio output's destination: the ring buffer the callbacks fill, and what
+ /// `Drop` takes out of the sink when the player goes away.
+-pub(super) type AudioSlot = HeapProd<AudioFrame>;
++pub(super) type AudioSlot = HeapProd<super::spatial::Frame>;
+
+ /// The frames of one video output: `(is_resized, image)`.
+ pub(super) type VideoSender = mpsc::Sender<(bool, Gd<Image>)>;
+@@ -71,6 +71,7 @@ const PAUSE_PAUSED: u8 = 1;
+ const PAUSE_RESUMED: u8 = 2;
+
+ pub(crate) struct OutputSink {
++    pub(super) stage: Arc<super::spatial::Stage>,
+     closed: AtomicBool,
+     accepting: AtomicBool,
+     play_requested: AtomicBool,
+@@ -93,6 +94,7 @@ unsafe impl Sync for OutputSink {}
+ impl OutputSink {
+     pub(crate) fn new(video_tx: VideoSender, audio: AudioSlot) -> Arc<Self> {
+         Arc::new(Self {
++            stage: Arc::default(),
+             closed: AtomicBool::new(false),
+             accepting: AtomicBool::new(true),
+             play_requested: AtomicBool::new(false),

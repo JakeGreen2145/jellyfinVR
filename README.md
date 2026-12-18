@@ -20,7 +20,7 @@ Save and arrange a personal shelf, browse album sleeves with a floating music de
 
 ## VR studio
 
-Open Studio during playback for virtual surround, passthrough placement, reclined viewing, a sleep timer, community room presets and a private LAN theater with voice and tracked gestures. For Live TV, add two independently positioned channels and turn toward a screen to switch audio. See [controls and device requirements](native/README.md#vr-studio).
+Open Studio during playback for head-tracked discrete 5.1 and 7.1 headphone playback, passthrough placement, reclined viewing, a sleep timer, community room presets and a private LAN theater with voice and tracked gestures. For Live TV, add two independently positioned channels and turn toward a screen to switch audio. See [controls and device requirements](native/README.md#vr-studio).
 
 ## Watch without a connection
 

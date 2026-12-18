@@ -74,6 +74,7 @@ func sign_in():
 	shader.set_shader_parameter("violet",violet)
 	var art=put(page,ColorRect.new(),0,0,1600,900)
 	art.material=shader
+	box(page,820,74,677,765,Color(bg,0.79),36)
 	logo(page,247,209,242)
 	label(page,"Jellyfin",149,469,340,110,93,ink,true)
 	label(page,"VR",508,499,88,63,48,accent,true)
@@ -211,6 +212,7 @@ func go(dest,root=false,replace=false):
 				_: listing(dest)
 
 func nav(active):
+	box(page,0,0,1600,92,Color(bg,0.78))
 	logo(page,48,19,54)
 	label(page,"Jellyfin",115,16,144,60,36,ink,true)
 	label(page,"VR",258,24,70,45,23,accent,true)
@@ -378,8 +380,8 @@ func card(parent,item,x,y,w,library,poster,items,title=""):
 	if !library:label(clip,item.Name,14,6,w-36,h-12,23,muted,true,true).horizontal_alignment=1
 	api.art(pic(clip,0,0,w-8,h-8),item,512,"Primary" if library or poster else "Backdrop")
 	if library:
-		box(clip,0,0,w-8,h-8,Color(0,0,0,0.46))
-		label(clip,item.Name,8,0,w-24,h-8,31,Color.WHITE,true).horizontal_alignment=1
+		wash(clip,0,0,w-8,h-8,Color(0,0,0,0.15),Color(0,0,0,0.87),true)
+		label(clip,item.Name,17,h-69,w-45,46,29,Color.WHITE,true)
 	else:
 		label(parent,item.Name,x+1,y+h+5,w-2,32,21,ink,true)
 		label(parent,subtitle(item),x+1,y+h+36,w-2,28,18,muted)
@@ -506,7 +508,9 @@ func details(summary):
 		item.Overview=summary.CurrentProgram.Name+"\n"+summary.CurrentProgram.get("Overview","")
 	var backdrop=pic(page,0,94,1600,806)
 	api.art(backdrop,item,1600,"Backdrop")
-	box(page,0,94,1600,806,Color(bg,0.85))
+	wash(page,0,94,1600,806,Color(bg,0.42),Color(bg,0.96))
+	wash(page,0,94,1600,806,Color(bg,0.35),bg,true)
+	box(page,64,155,423,610,Color(ink,0.09),18)
 	api.art(pic(page,73,164,405,592,true),item,720)
 	label(page,item.Name,545,149,992,137,49,ink,true,true)
 	var meta=[subtitle(item)]

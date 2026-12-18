@@ -18,6 +18,7 @@ var shift=false
 var vr=false
 var generation=0
 var bold=FontVariation.new()
+const Symbols=preload("res://symbols.gd")
 var notice
 var scroll_position=Vector2.ZERO
 
@@ -84,20 +85,63 @@ func logo(parent,x,y,s):
 	var t=pic(parent,x,y,s,s,true)
 	t.texture=preload("res://mark.svg")
 
+func wash(parent,x,y,w,h,start,end,vertical=false):
+	var ramp=GradientTexture2D.new()
+	ramp.gradient=Gradient.new()
+	ramp.gradient.colors=PackedColorArray([start,end])
+	ramp.fill_to=Vector2.DOWN if vertical else Vector2.RIGHT
+	var rect=pic(parent,x,y,w,h)
+	rect.stretch_mode=TextureRect.STRETCH_SCALE
+	rect.texture=ramp
+	return rect
+
+func decorate(b,key,px=24):
+	b.icon=Symbols.get_icon(key)
+	b.add_theme_constant_override("icon_max_width",px)
+	b.add_theme_constant_override("h_separation",10)
+	b.expand_icon=true
+	b.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
+
+func feedback(b,on):
+	if !b.is_inside_tree() or b.disabled:return
+	if b.has_meta("motion"):b.get_meta("motion").kill()
+	b.pivot_offset=b.size*0.5
+	var motion=b.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	b.set_meta("motion",motion)
+	motion.tween_property(b,"scale",Vector2.ONE*(1.022 if on else 1.0),0.11)
+
 func button(parent,caption,x,y,w,h,action,primary=false,flat=false,px=22):
 	var b=put(parent,Button.new(),x,y,w,h)
 	b.mouse_filter=MOUSE_FILTER_STOP
 	b.text=caption
+	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	b.clip_text=true
 	b.add_theme_font_size_override("font_size",px)
 	b.add_theme_font_override("font",bold)
 	var fg=(Color.WHITE if accent.get_luminance()<0.28 else Color("071420")) if primary else ink
 	for state in ["font_color","font_focus_color","font_hover_color","font_pressed_color"]: b.add_theme_color_override(state,fg)
-	var normal=accent if primary else (Color.TRANSPARENT if flat else surface)
-	b.add_theme_stylebox_override("normal",style(normal,13))
+	for state in ["icon_normal_color","icon_focus_color","icon_hover_color","icon_pressed_color"]:b.add_theme_color_override(state,fg)
+	var icon=caption if caption!="VR studio" else "Studio"
+	if Symbols.PATHS.has(icon) and w>bold.get_string_size(caption,0,-1,px).x+48:decorate(b,icon,mini(px,26))
+	var normal=accent if primary else (Color.TRANSPARENT if flat else surface.lerp(ink,0.038))
+	var base=style(normal,15,Color(ink,0.09),0 if flat or primary else 1)
+	if !flat:
+		base.shadow_color=Color(accent,0.19) if primary else Color(0,0,0,0.14)
+		base.shadow_size=9 if primary else 4
+		base.shadow_offset=Vector2(0,3)
+	b.add_theme_stylebox_override("normal",base)
 	b.add_theme_stylebox_override("hover",style(accent.lightened(0.14) if primary else surface.lerp(accent,0.3),13,accent,2))
 	b.add_theme_stylebox_override("pressed",style(accent.darkened(0.2),13))
 	b.add_theme_stylebox_override("focus",style(Color.TRANSPARENT,13,accent,3))
+	if w<1100:
+		b.mouse_entered.connect(feedback.bind(b,true))
+		b.mouse_exited.connect(feedback.bind(b,false))
+	if b.icon:
+		var pad=maxf(9.0,(w-bold.get_string_size(caption,0,-1,px).x-mini(px,26)-10)*0.5)
+		for state in ["normal","pressed","hover","focus"]:
+			var skin=b.get_theme_stylebox(state)
+			skin.content_margin_left=pad
+			skin.content_margin_right=pad
 	b.pressed.connect(action)
 	return b
 
@@ -157,6 +201,7 @@ func reset():
 		remove_child(page)
 		page.queue_free()
 	page=box(self,0,0,1600,900,bg)
+	wash(page,0,0,1600,700,Color(accent,0.065),Color(violet,0),true)
 	body=page
 	scroller=null
 	scroll_position=Vector2.ZERO
@@ -170,8 +215,16 @@ func scroll_area(top):
 	scroller.add_child(body)
 
 func scroll_by(amount):
-	if is_instance_valid(scroller) and abs(amount.y)>1:
-		scroll_position.y=clampf(scroll_position.y+amount.y,0,maxf(0,body.size.y-scroller.size.y))
+	if !is_instance_valid(scroller):return
+	if abs(amount.x)>abs(amount.y) and abs(amount.x)>1:
+		var node=get_viewport().gui_get_hovered_control()
+		while node and node!=scroller:
+			if node is ScrollContainer and node.horizontal_scroll_mode!=ScrollContainer.SCROLL_MODE_DISABLED:
+				node.scroll_horizontal+=roundi(amount.x)
+				return
+			node=node.get_parent()
+	if abs(amount.y)>1:
+		scroll_position.y=clampf(scroller.scroll_vertical+amount.y,0,maxf(0,body.size.y-scroller.size.y))
 		scroller.scroll_vertical=int(scroll_position.y)
 
 func toast(message):

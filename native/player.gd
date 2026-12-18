@@ -117,6 +117,7 @@ func play_item(item,ticks,convert=false):
 		label(page,", ".join(item.get("Artists",[])),100,628,1400,52,25,Color.LIGHT_GRAY).horizontal_alignment=1
 	auto_next=audio or item.Type=="Episode"
 	player=put(page,VLCMediaPlayer.new(),0,0,1600,900)
+	if vr and !audio and !live:studio.sound.update(studio.main,player)
 	if vr and audio:player.bus=&"JellyfinFX"
 	player.set_autoplay(false)
 	player.set_stretch_mode(TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
@@ -124,7 +125,7 @@ func play_item(item,ticks,convert=false):
 	player.error.connect(on_error.bind(g))
 	player.stopped.connect(on_end.bind(g))
 	controls=put(page,Control.new(),0,0,1600,900)
-	box(controls,0,0,1600,90,Color(0,0,0,0.79))
+	wash(controls,0,0,1600,270,Color(0,0,0,0.92),Color.TRANSPARENT,true)
 	button(controls,"‹ Back",32,15,130,59,back)
 	label(controls,item.Name,191,15,430 if vr else 650,59,27,Color.WHITE,true)
 	var auto_btn=button(controls,"Auto-next on" if auto_next else "Auto-next off",851,15,222,59,toggle_auto)
@@ -158,7 +159,8 @@ func play_item(item,ticks,convert=false):
 		button(controls,"Studio",838,107,184,62,studio.menu)
 	party_badge=button(controls,"",1040,107,510,62,leave_party)
 	refresh_party()
-	box(controls,0,705,1600,195,Color(0,0,0,0.87))
+	wash(controls,0,559,1600,341,Color.TRANSPARENT,Color(0,0,0,0.98),true)
+	box(controls,28,708,1544,171,Color(bg,0.9),27)
 	timeline=put(controls,HSlider.new(),52,727,1220,42)
 	timeline.mouse_filter=MOUSE_FILTER_STOP
 	timeline.max_value=1000
@@ -180,7 +182,7 @@ func play_item(item,ticks,convert=false):
 	if sources: source_id=sources[0].get("Id",item.Id)
 	var path=("/Audio/" if audio else "/Videos/")+item.Id+"/stream?static=true&mediaSourceId="+source_id
 	if convert or live:
-		var profile={"Name":"Jellyfin VR","MaxStreamingBitrate":6000000,"TranscodingProfiles":[{"Container":"ts","Type":"Video","VideoCodec":"h264","AudioCodec":"aac","Protocol":"hls","Context":"Streaming","MaxAudioChannels":"2","MinSegments":2,"BreakOnNonKeyFrames":true}]}
+		var profile={"Name":"Jellyfin VR","MaxStreamingBitrate":6000000,"TranscodingProfiles":[{"Container":"ts","Type":"Video","VideoCodec":"h264","AudioCodec":"aac","Protocol":"hls","Context":"Streaming","MaxAudioChannels":"8" if vr and !live else "2","MinSegments":2,"BreakOnNonKeyFrames":true}]}
 		var info=await playback_info(item.Id,profile)
 		if g!=generation:return
 		if !info or !info.get("MediaSources",[]) or !info.MediaSources[0].get("TranscodingUrl"):
@@ -341,6 +343,7 @@ func toggle_play():
 		var pause=player.is_playing()
 		player.set_pause(pause)
 		pause_button.text="Play" if pause else "Pause"
+		decorate(pause_button,pause_button.text,22)
 		if !visualizing:controls.show()
 		idle=0
 		last_report=10

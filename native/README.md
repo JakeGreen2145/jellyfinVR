@@ -28,6 +28,8 @@ Enter the complete Jellyfin server address including scheme, port and any base p
 | Resize | Hold both grips and move hands apart or together | VR only |
 | Recenter and reset size | Tap grip away from covers | VR only |
 
+Point at a shelf and push the stick sideways to scroll through its titles. Up and down scroll the page. When the controls are hidden, the first trigger press shows them without activating the button beneath it. B/Y closes Studio before leaving playback.
+
 Select a field in VR to open the keyboard. Choose **Done** before submitting. In Settings choose a Jellyfin theme and Near, Standard or Far. The home screen reads Jellyfin’s saved section order for the signed-in account. Switch off ambient screen light in Settings if you prefer a dark surround.
 
 The shelf stays at the same point in the room as you lean. Select several titles in sequence to compare details without filling the Back history. During playback, the arc shows the current chapter and uses server chapter images when available. A seekable video without chapter data gets evenly spaced timestamps. Only selecting a card changes playback position.
@@ -80,7 +82,7 @@ The shelf is local to this device, server address and user ID. Saved metadata re
 
 Open **Settings → VR studio** or **Studio** in the playback bar. The same controls work during local playback.
 
-- **Virtual 5.1 / 7.1** routes the film's stereo mix through six or eight spatial players. The center follows the screen, bass is filtered at 120 Hz and lateral differences feed the surrounds. This is a matrix upmix. VLC does not expose discrete source channels in this client. Music and Live TV keep their normal mix.
+- **Spatial audio** defaults to Auto. Studio shows the decoded format. For 5.1 and 7.1 video, the native VLC extension keeps all source channels through the audio queue. At output, each speaker is positioned relative to the screen and the current headset pose. The headphone renderer applies ear-specific delay, gain and head-shadow filtering. Center follows the screen and LFE stays non-directional. Off folds multichannel tracks down to stereo. Stereo tracks stay stereo, with no synthetic surround channels. This is headphone playback, with no HDMI passthrough or object metadata. Music, desktop mode and Live TV use the standard VLC stereo path. Direct playback best preserves multichannel tracks. The VR transcode profile allows up to eight channels, though the server, codec or download may deliver fewer.
 - **Passthrough** requires an OpenXR runtime with alpha blending or passthrough support. Place the screen against your wall using grips and screen distance, then choose **Save wall position**. **Restore wall position** recalls the pose in the current tracking space. A boundary reset or a different room can change the real-world location. The halo around the panel simulates reflected light over the camera view. There is no wall scanning or physical lamp control.
 - **Follow head tilt** aligns the panel once with your current orientation, including roll. **Ceiling screen** points straight up. **Level screen** restores horizon alignment. The sleep timer cycles through 15, 30, 45, 60, 90 minutes and off. It dims video during the final minute and requests pause at expiry. A shared screening can override pause.
 - **Hands** require OpenXR joint tracking. Aim from your shoulder through your index fingertip. Pinch thumb and index to choose. Pinch with both hands and adjust the distance to resize. Raise the left palm toward your face and pinch near the wrist labels with your right hand to skip or pause. In the music worlds move either hand or controller to paint light trails and bend the surrounding geometry. Left pinch or a controller trigger returns to playback.
@@ -107,6 +109,12 @@ Group playback uses Jellyfin's session WebSocket, server clock and SyncPlay HTTP
 - Player controls include seeking, volume steps, playback rate, audio and subtitle cycling, automatic next item, and Jellyfin position updates. Play all and Shuffle queue the current page of up to 36 items. Individual tracks and episodes default to auto-next.
 - Photos support previous, next and slideshow. The book reader renders EPUB text in spine order, CBZ images and plain text. Books require download access and have a 128 MiB limit. The reader temporarily stores an archive in app storage and removes it on close. It does not reproduce EPUB layouts, embedded illustrations or DRM. PDF, CBR and other unsupported formats link to Jellyfin Web for download or another reader, which may require separate sign-in.
 - No server administration, DVR scheduling, or offline library sync. Media decoding, particularly high-resolution video on Android, depends on the device. The headset build and stereo modes still require hardware validation.
+
+## Native audio extension
+
+Close running players before rebuilding. Setup uses Ubuntu 24.04 on WSL2 with Git, curl, GCC, build-essential, apt package lists and tar. The script `bash build-audio.sh` runs inside WSL from the native directory after VLC extraction. It installs isolated Rust 1.98.1, MinGW, libclang and Android NDK r27d tools under ~/.cache/jfvr. It applies spatial.patch and spatial.rs to godot-vlc v1.4.1 and cross-compiles its native library for all three targets. Rerun it after changing those sources. Keep the matching extension together with the client. The stock plugin lacks the stage API.
+
+The conduct test plays lossless 5.1 and 7.1 files with isolated pulses in each channel. It checks the mapping of center, LFE, sides and rears, then measures the master bus with a center-only track and three simulated head angles. The fixture with stereo audio must continue to report two decoded channels.
 
 ## Build on Windows
 
